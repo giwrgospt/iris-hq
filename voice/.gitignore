@@ -1,0 +1,32 @@
+.cache/
+venv/
+models/
+vendor/
+tts-cache/
+__pycache__/
+*.log
+*.lock
+mic_mute_until.txt
+greek_corrections.json
+greek_corrections.tmp
+
+# Personal voice data — never commit (recordings, transcripts, fine-tune set)
+iris-asr-lab/finetune/
+docs/evidence/iris-personal-eval-*/
+*.wav
+*.npy
+*.flac
+*.mp3
+*.ogg
+*.m4a
+
+# Keep the repo to code/tests/docs — local config and bulky artefacts stay out
+config.json
+archive/
+docs/evidence/
+iris-asr-lab/results/
+iris-asr-lab/cache/
+iris-asr-lab/tmp/
+iris-asr-lab/models/
+iris-asr-lab/.venv/
+*.zip

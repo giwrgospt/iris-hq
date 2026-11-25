@@ -1,0 +1,5 @@
+# Isolated candidate runtime; never install into iris-voice's environment.
+# Versions already compatible with Python 3.13 and the earlier ONNX experiments.
+onnx-asr==0.12.0
+onnxruntime==1.24.4
+numpy==2.4.6

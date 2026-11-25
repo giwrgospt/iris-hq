@@ -1,0 +1,12 @@
+import type {ExtensionAPI, ExtensionContext} from '@earendil-works/pi-coding-agent'
+import {mkdir,appendFile} from 'node:fs/promises'
+import {join} from 'node:path'
+import {redact} from '../../hooks/state-lib.mjs'
+export default function(pi:ExtensionAPI){
+ if(process.env.IRIS_HQ_SPIKE!=='1'||!process.env.SATORU_DIR)return
+ const dir=join(process.env.SATORU_DIR,'spike');let info:{sessionId?:string;cwd?:string}={}
+ const summarize=(p:unknown)=>{if(!p||typeof p!=='object')return {};const value=p as Record<string,unknown>;const safe:Record<string,unknown>={keys:Object.keys(value)};for(const key of ['type','toolName','id','reason','description','status','result','error','isError','input','args','messages','message']){const a=value[key];if(a===undefined)continue;if(typeof a==='string')safe[key]=redact(a).slice(0,2000);else if(Array.isArray(a))safe[key]=a.slice(-4).map(x=>x&&typeof x==='object'?Object.keys(x):typeof x);else if(a&&typeof a==='object')safe[key]=Object.fromEntries(Object.entries(a).filter(([k])=>['path','command','role'].includes(k)).map(([k,v])=>[k,typeof v==='string'?redact(v).slice(0,2000):typeof v]));else safe[key]=a}return safe}
+ const save=(event:string,p:unknown,ctx?:ExtensionContext)=>{try{if(ctx)info={sessionId:ctx.sessionManager.getSessionId(),cwd:ctx.cwd};const line=JSON.stringify(redact({event,ts:new Date().toISOString(),...info,payload:summarize(p)}))+'\n';void mkdir(dir,{recursive:true}).then(()=>appendFile(join(dir,'raw-events.ndjson'),line,'utf8')).catch(()=>{})}catch{/* telemetry is best-effort */}}
+ pi.on('session_start',(e,c)=>save('session_start',e,c));pi.on('session_shutdown',(e,c)=>save('session_shutdown',e,c));pi.on('before_agent_start',(e,c)=>save('before_agent_start',e,c));pi.on('agent_start',(e,c)=>save('agent_start',e,c));pi.on('agent_end',(e,c)=>save('agent_end',e,c));pi.on('agent_before_settle',(e,c)=>save('agent_before_settle',e,c));pi.on('agent_settled',(e,c)=>save('agent_settled',e,c));pi.on('turn_start',(e,c)=>save('turn_start',e,c));pi.on('turn_end',(e,c)=>save('turn_end',e,c));pi.on('tool_call',(e,c)=>save('tool_call',e,c));pi.on('tool_result',(e,c)=>save('tool_result',e,c));pi.on('tool_execution_start',(e,c)=>save('tool_execution_start',e,c));pi.on('tool_execution_end',(e,c)=>save('tool_execution_end',e,c))
+ for(const type of ['created','started','completed','failed','steered'])pi.events.on(`subagents:${type}`,data=>save(`subagents:${type}`,data))
+}

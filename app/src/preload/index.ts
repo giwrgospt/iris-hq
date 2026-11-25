@@ -1,0 +1,31 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type {API, VoiceMode, VoiceConfig} from '../contracts'
+const call=(name:string)=>(...args:unknown[])=>ipcRenderer.invoke(name,...args)
+const listen=<T>(name:string)=>(fn:(v:T)=>void)=>{const listener=(_event:unknown,value:T)=>fn(value);ipcRenderer.on(name,listener);return ()=>{ipcRenderer.removeListener(name,listener)}}
+const api:API={
+ health:call('app:health'),checkSetup:call('app:checkSetup'),splash:{onStatus:listen('splash:status')},update:{onAvailable:listen('update:available'),onRequest:listen('update:request')},alarm:{setRinging:(on:boolean)=>call('alarm:setRinging')(on),onStop:listen('alarm:stop')},checkUpdate:call('app:checkUpdate'),installUpdate:call('app:installUpdate'),window:call('app:window'),onStateChanged:listen('state:changed'),
+ terminal:{attach:call('terminal:attach'),data:call('terminal:data'),resize:call('terminal:resize'),kill:call('terminal:kill'),clear:call('terminal:clear'),status:call('terminal:status'),inject:call('terminal:inject'),launchPi:call('terminal:launchPi'),openLink:call('terminal:openLink'),onData:listen('terminal:output')},
+ state:{get:call('state:get'),getProject:call('state:getProject'),getRecentEvents:call('state:getRecentEvents'),getTelemetryStatus:call('state:getTelemetryStatus'),setActiveProject:call('state:setActiveProject')},
+ coordinates:{open:call('coordinates:open'),save:call('coordinates:save')},
+ projects:{list:call('projects:list'),load:call('projects:load'),add:call('projects:add'),new:call('projects:new')},
+ decisions:{decidePlan:call('decisions:decidePlan'),decideApproval:call('decisions:decideApproval')},
+ timeline:{query:call('timeline:query')},globalExtension:{status:call('extension:status'),set:call('extension:set')},
+ voice:{
+  onEvent:listen('voice:event'),
+  startListening:call('voice:startListening'),
+  stopListening:call('voice:stopListening'),
+  setMode:(mode:VoiceMode)=>call('voice:setMode')(mode),
+  setConfig:(config:Partial<VoiceConfig>)=>call('voice:setConfig')(config),
+  injectText:(text:string)=>call('voice:injectText')(text),
+  speak:(text:string)=>call('voice:speak')(text),
+  getStatus:call('voice:getStatus'),
+  getState:call('voice:getState'),
+  getAnnounce:call('voice:getAnnounce'),
+  setAnnounce:(on:boolean)=>call('voice:setAnnounce')(on),
+  getChat:call('voice:getChat'),
+  setChat:(on:boolean)=>call('voice:setChat')(on),
+  listTimers:call('voice:listTimers'),
+  cancelTimer:(id:number)=>call('voice:cancelTimer')(id),
+ }
+}
+contextBridge.exposeInMainWorld('api',api)

@@ -1,0 +1,8 @@
+.venv/
+cache/
+tmp/
+models/
+fixtures/
+results/
+__pycache__/
+*.pyc

@@ -1,0 +1,144 @@
+export type Project = {slug:string;name:string;path:string}
+// Board for live Pi activity when no registered project matches (written by hooks/telemetry.mjs LIVE).
+export const LIVE_PROJECT='live-session'
+export type AgentState = {state:'idle'|'working'|'completed'|'briefing'|'meeting'|'approval'|'blocked';task?:string;say?:string;since:string;heartbeat?:string;intendedRoom?:string;voice?:string;pinTs?:string}
+export type Task = {id:string;title:string;owner:string;status:'planned'|'in-progress'|'in-review'|'review'|'blocked'|'done';files?:string[];verified?:boolean;since?:string}
+export type Decision = 'approve'|'changes'|'reject'|'discuss'
+export type Plan = {status:'awaiting-approval'|'approved'|'changes-requested'|'rejected';title:string;scope:string;risks:string[];tasks:Pick<Task,'id'|'title'|'owner'|'files'>[];decidedAt?:string;note?:string}
+export type Approval = {id:string;title:string;risk:'low'|'med'|'high';reason:string;status:'pending'|'approved'|'rejected'|'discussed';ts:string;decidedAt?:string;note?:string}
+export type Mission = {title?:string;summary?:string;scope?:string;objectives?:string[]}
+export type Board = {project:Project;agents:{agents:Record<string,AgentState>};tasks:Task[];plan:Plan|null;approvals:Approval[];mission:Mission|null}
+export type LogEvent = {ts:string;agent:string|null;type:string;project:string|null;payload:Record<string,unknown>}
+export type Changed = {kind:string;project:string|null;file:string}
+export type LogCursor = {ts:string;file:string;line:number}
+export type LogQuery = {limit?:number;after?:LogCursor;project?:string;agent?:string;type?:string}
+export type TerminalStatus={attached:boolean;piRunning:boolean;pid?:number}
+export type ActionResult={ok:boolean;error?:string;injected?:boolean;conflicts?:string[];project?:Project}
+export type VoiceMode = 'accurate' | 'fast'
+
+export type VoiceStatus = {
+  listening: boolean
+  mode: VoiceMode | 'meta'
+  voice_active: boolean
+  model_ready?: boolean
+  exited?: boolean
+  message?: string
+}
+
+// Snapshot kept by the main process so late-opening windows never miss `ready`.
+export type VoiceState = { ready: boolean; status: VoiceStatus; config: VoiceConfig | null; error: string | null }
+
+export type VoiceTranscript = {
+  text: string
+  raw: string
+  confidence: number
+  is_final: boolean
+  detected_language: string
+  test_mode?: boolean
+}
+
+export type VoiceIntent =
+  | { action: 'terminal'; text: string }
+  | { action: 'speak'; text: string }
+  | { action: 'windows'; command: string }
+  | { action: 'web'; page: string }
+  | { action: 'timer'; seconds: number }
+  | { action: 'timer_cancel'; count: number }
+  | { action: 'timer_status'; timers: string }
+  | { action: 'reminder'; text: string; when: string }
+  | { action: 'note'; text: string }
+  | { action: 'note_show'; text: string }
+  | { action: 'volume'; direction: 'up' | 'down' }
+  | { action: 'clarify'; text: string }
+  | { action: 'hq_decision'; decision: 'approve' | 'reject' | 'changes'; text: string }
+  | { action: 'hq_result'; text: string; ok: boolean }
+
+export type VoiceTTS = { text: string }
+
+export type VoiceMetrics = {
+  asr_s: number
+  queue_s: number
+  routing_s: number
+  endpoint_audio_s: number
+  mode: VoiceMode
+}
+
+export type VoiceConfig = {
+  auto_paste: boolean
+  focus_window_title: string
+  press_enter: boolean
+  restore_clipboard: boolean
+  paste_delay_ms: number
+  tts_enabled: boolean
+  tts_provider: string
+  tts_voice: string
+  tts_echo_transcription: boolean
+  ai_enabled: boolean
+  intent_parser_enabled: boolean
+  wake_toggle_enabled: boolean
+  always_on_wake_word: boolean
+  wake_ack_enabled: boolean
+  auto_stop_after_silence: boolean
+  auto_stop_silence_seconds: number
+  language: string
+  stt_provider: string
+  model: string
+  device: string
+  compute_type: string
+}
+
+export type VoiceEvent =
+  | { type: 'ready'; payload: { version: string; capabilities: string[]; config: VoiceConfig } }
+  | { type: 'transcript'; payload: VoiceTranscript }
+  | { type: 'intent'; payload: VoiceIntent }
+  | { type: 'tts_start'; payload: VoiceTTS }
+  | { type: 'tts_end'; payload: {} }
+  | { type: 'status'; payload: VoiceStatus }
+  | { type: 'metrics'; payload: VoiceMetrics }
+  | { type: 'config'; payload: VoiceConfig }
+  | { type: 'error'; payload: { message: string } }
+  | { type: 'timer'; payload: TimerEvent }
+
+// Iris timers -> floating timer bar. 'alarm' = an alarm-clock reminder that rings like a finished timer.
+export type TimerEvent = { event: 'started' | 'done' | 'cancelled' | 'alarm'; id: number | null; seconds?: number; endsAt?: number }
+export type TimerInfo = { id: number; seconds: number; endsAt: number }
+
+export type VoiceAction =
+  | { type: 'start_listening'; payload: {}; requestId?: number }
+  | { type: 'stop_listening'; payload: {}; requestId?: number }
+  | { type: 'set_mode'; payload: { mode: VoiceMode }; requestId?: number }
+  | { type: 'set_config'; payload: Partial<VoiceConfig>; requestId?: number }
+  | { type: 'inject_text'; payload: { text: string }; requestId?: number }
+  | { type: 'speak'; payload: { text: string }; requestId?: number }
+  | { type: 'get_status'; payload: {}; requestId?: number }
+  | { type: 'get_config'; payload: {}; requestId?: number }
+  | { type: 'shutdown'; payload: {}; requestId?: number }
+  | { type: 'timer_list'; payload: {}; requestId?: number }
+  | { type: 'timer_cancel'; payload: { id: number }; requestId?: number }
+
+// Response from voice process for requests with requestId
+export type VoiceResponse =
+  | { type: 'response'; payload: { requestId: number; data?: any; error?: string } }
+
+export type SetupItem={id:string;label:string;ok:boolean;required:boolean;fix:string}
+
+export interface API {
+ health():Promise<{ok:true}>
+ checkSetup():Promise<SetupItem[]>
+ checkUpdate():Promise<{current:string;available:string|null}>
+ alarm:{setRinging(on:boolean):Promise<void>;onStop(fn:()=>void):()=>void}
+ splash:{onStatus(fn:(status:{text:string;percent:number|null})=>void):()=>void}
+ update:{onAvailable(fn:(u:{version:string})=>void):()=>void;onRequest(fn:()=>void):()=>void}
+ installUpdate():Promise<{ok:boolean;error?:string}>
+ window(action:'minimize'|'maximize'|'close'):Promise<void>
+ state:{get():Promise<{activeProject:string|null;projects:Project[]}>;getProject(slug:string):Promise<Board|null>;getRecentEvents(limit?:number):Promise<LogEvent[]>;getTelemetryStatus():Promise<{lastEventTs:string|null;liveSession:boolean}>;setActiveProject(slug:string):Promise<ActionResult>}
+ onStateChanged(fn:(change:Changed)=>void):()=>void
+ terminal:{attach(sid:string):Promise<{pid:number;buffer:string}>;data(sid:string,data:string):Promise<void>;resize(sid:string,cols:number,rows:number):Promise<void>;kill(sid:string):Promise<void>;clear(sid:string):Promise<void>;status(sid?:string):Promise<TerminalStatus>;launchPi(sid:string):Promise<{ok:boolean;adapter?:boolean;error?:string}>;inject(text:string):Promise<{injected:boolean;reason?:string}>;onData(fn:(p:{sid:string;data:string})=>void):()=>void;openLink(url:string):Promise<void>}
+ coordinates:{open():Promise<unknown>;save(data:unknown):Promise<string|null>}
+ projects:{list():Promise<(Project&{branch:string|null;dirty:boolean|null})[]>;load(slug:string):Promise<ActionResult>;add(path?:string):Promise<ActionResult>;'new'(name:string,base?:string):Promise<ActionResult>}
+ decisions:{decidePlan(slug:string,decision:Decision,note:string):Promise<ActionResult>;decideApproval(slug:string,id:string,decision:Decision,note:string):Promise<ActionResult>}
+ timeline:{query(filter:LogQuery):Promise<{events:LogEvent[];next:LogCursor|null}>}
+ globalExtension:{status():Promise<{path:string;installed:boolean;source:string|null}>;set(enabled:boolean):Promise<ActionResult>}
+ voice:{onEvent(fn:(event:VoiceEvent)=>void):()=>void;startListening():Promise<void>;stopListening():Promise<void>;setMode(mode:VoiceMode):Promise<void>;setConfig(config:Partial<VoiceConfig>):Promise<VoiceConfig>;injectText(text:string):Promise<void>;speak(text:string):Promise<void>;getStatus():Promise<VoiceStatus>;getState():Promise<VoiceState>;getAnnounce():Promise<boolean>;setAnnounce(on:boolean):Promise<boolean>;getChat():Promise<boolean>;setChat(on:boolean):Promise<boolean>;listTimers():Promise<{timers:TimerInfo[]}>;cancelTimer(id:number):Promise<{ok:boolean}>}
+}
+declare global {interface Window {api:API}}
