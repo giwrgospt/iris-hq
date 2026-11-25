@@ -132,36 +132,41 @@ async function start(){
  handler('app:health',()=>({ok:true}));handler('app:checkSetup',()=>checkSetup(location,hqRoot));
  // Update button: only the installed app updates itself, from the workspace build folder.
  const releaseDir=join(location,'iris-hq','release')
- const announceUpdate=async()=>{if(!app.isPackaged)return;const u=await findUpdate(releaseDir,app.getVersion()).catch(()=>null);const v=u?.version??null
+ const announceUpdate=async()=>{if(!app.isPackaged)return;const u=await findUpdate(releaseDir,app.getVersion(),process.resourcesPath,process.versions.electron).catch(()=>null);const v=u?.version??null
   if(v!==updateVersion){updateVersion=v;tray?.setContextMenu(trayMenu());if(v)windowSend('update:available',{version:v})}}
  let updateTimer:ReturnType<typeof setTimeout>|null=null
  try{watch(releaseDir,()=>{if(updateTimer)clearTimeout(updateTimer);updateTimer=setTimeout(()=>void announceUpdate(),2500)})}catch{/* no build folder */}
  void announceUpdate()
- handler('app:checkUpdate',async()=>({current:app.getVersion(),available:app.isPackaged?(await findUpdate(releaseDir,app.getVersion()))?.version??null:null}))
- handler('app:installUpdate',async()=>{if(!app.isPackaged)return {ok:false,error:'not_installed'};const u=await findUpdate(releaseDir,app.getVersion());if(!u)return {ok:false,error:'no_update'}
+ handler('app:checkUpdate',async()=>({current:app.getVersion(),available:app.isPackaged?(await findUpdate(releaseDir,app.getVersion(),process.resourcesPath,process.versions.electron))?.version??null:null}))
+ handler('app:installUpdate',async()=>{if(!app.isPackaged)return {ok:false,error:'not_installed'};const u=await findUpdate(releaseDir,app.getVersion(),process.resourcesPath,process.versions.electron);if(!u)return {ok:false,error:'no_update'}
   const r=await dialog.showMessageBox(main!,{type:'question',buttons:['Ενημέρωση','Άκυρο'],defaultId:0,cancelId:1,title:card.appName,message:`Ενημέρωση σε ${u.version};`,detail:'Η εφαρμογή θα κλείσει, θα εγκατασταθεί η νέα έκδοση και θα ανοίξει ξανά. Οι ρυθμίσεις και τα projects σου μένουν.'})
   if(r.response!==0)return {ok:false,error:'cancelled'}
-  // 1) "Κατεβάζω την ενημέρωση" with real progress: copy the installer into the workspace update folder.
-  const dir=updateDir(),dest=join(dir,basename(u.path));await mkdir(dir,{recursive:true})
+  // 1) "Κατεβάζω την ενημέρωση" with real progress: copy the update artifact (patch or installer) into the workspace update folder.
+  const dir=updateDir();await mkdir(dir,{recursive:true})
+  const srcPath=u.patchPath??u.installerPath,dest=join(dir,basename(srcPath)),isPatch=!!u.patchPath
   main?.hide();openSplash(`Κατεβάζω την ενημέρωση ${u.version}…`,0)
-  try{const total=(await stat(u.path)).size,t0=Date.now();let done=0
-   await new Promise<void>((ok,fail)=>{const rs=createReadStream(u.path),ws=createWriteStream(dest);rs.on('data',c=>{done+=c.length;splashStatus(`Κατεβάζω την ενημέρωση ${u.version}…`,Math.round(done/total*100))});rs.on('error',fail);ws.on('error',fail);ws.on('finish',()=>ok());rs.pipe(ws)})
+  try{const total=(await stat(srcPath)).size,t0=Date.now();let done=0
+   await new Promise<void>((ok,fail)=>{const rs=createReadStream(srcPath),ws=createWriteStream(dest);rs.on('data',c=>{done+=c.length;splashStatus(`Κατεβάζω την ενημέρωση ${u.version}…`,Math.round(done/total*100))});rs.on('error',fail);ws.on('error',fail);ws.on('finish',()=>ok());rs.pipe(ws)})
    if((await stat(dest)).size!==total)throw Error('incomplete copy')
+   // Verify sha256 for patch
+   if(isPatch){const {createHash}=await import('node:crypto');const hash=createHash('sha256');const manifestPath=srcPath.replace('.zip','.json');const manifest=JSON.parse(await readFile(manifestPath,'utf8'));await new Promise<void>((ok,fail)=>{const rs=createReadStream(dest);rs.on('data',c=>hash.update(c));rs.on('error',fail);rs.on('end',()=>ok());});if(hash.digest('hex')!==manifest.sha256)throw Error('patch hash mismatch')}
    const shown=Date.now()-t0;if(shown<1400)await sleep(1400-shown)  // long enough to be seen
   }catch(e){closeSplash();main?.show();await dialog.showMessageBox(main!,{type:'error',title:card.appName,message:'Η ενημέρωση δεν κατέβηκε.',detail:String((e as Error).message??e)});return {ok:false,error:'copy_failed'}}
-  // 2) "Εγκατάσταση…": the helper keeps the same splash while this app is closed and the installer runs;
-  // the installer reopens the app (--force-run), which shows "ολοκληρώθηκε" until its window is ready.
+  // 2) "Εγκατάσταση…": the helper keeps the same splash while this app is closed and applies the update;
+  // installer mode runs the full installer; patch mode extracts only app.asar+hq with rollback.
   splashStatus('Εγκατάσταση…',null)
   await writeFile(join(dir,'pending.json'),JSON.stringify({version:u.version,at:Date.now()}))
   // Run the helper from copies in the update folder (also its cwd): nothing inside the install folder may stay
-  // open, or the installer cannot remove the old version.
+  // open, or patch mode cannot replace app.asar.
   const helper=join(dir,'update-splash.ps1'),logo=join(dir,'icon.png')
   await copyFile(join(support,'scripts','update-splash.ps1'),helper).catch(()=>{});await copyFile(join(support,'raw','icon.png'),logo).catch(()=>{})
   // Through "cmd /c start": the new process gets its own hidden console and lives outside this app's
   // process job. (detached PowerShell never ran its script; a non-detached child is killed when the app quits.)
   const outside=(cmd:string[])=>spawn('cmd.exe',['/d','/s','/c','start','"IrisHQUpdate"','/min',...cmd],{cwd:dir,detached:true,windowsHide:true,stdio:'ignore'}).unref()
-  if(existsSync(helper))outside(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',helper,'-Installer',dest,'-Logo',logo,'-Version',u.version,'-WaitPid',String(process.pid),'-AppExe',process.execPath])
-  else outside([dest,'/S','--force-run'])
+  if(existsSync(helper)){
+   if(isPatch)outside(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',helper,'-Patch',dest,'-Resources',process.resourcesPath,'-Logo',logo,'-Version',u.version,'-WaitPid',String(process.pid),'-AppExe',process.execPath])
+   else outside(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',helper,'-Installer',dest,'-Logo',logo,'-Version',u.version,'-WaitPid',String(process.pid),'-AppExe',process.execPath])
+  }else outside([dest,'/S','--force-run'])
   setTimeout(()=>app.quit(),1500);return {ok:true}});handler('app:window',(e,action)=>{const w=logs.get(e.sender.id)!;if(action==='minimize')w.minimize();else if(action==='maximize')w.isMaximized()?w.unmaximize():w.maximize();else if(action==='close')w.close();else throw Error('Invalid window action')})
  handler('terminal:attach',async(_e,id)=>{const s=sid(id);const p=await state.get();const candidate=p.projects.find(x=>x.slug===p.activeProject)?.path;let cwd=homeCwd;if(candidate){const real=await realpath(candidate).catch(()=>null);if(real&&within(location,real))cwd=real}return tty.attach(s,cwd)})
  handler('terminal:data',(_e,id,value)=>tty.data(sid(id),str(value,65536)));handler('terminal:resize',(_e,id,c,r)=>tty.resize(sid(id),int(c,2,400),int(r,2,200)))
@@ -237,7 +242,10 @@ async function start(){
 
  try{const pending=join(updateDir(),'pending.json'),p=JSON.parse(await readFile(pending,'utf8'));await unlink(pending)
   if(app.isPackaged&&p.version===app.getVersion()&&Date.now()-p.at<600000){openSplash(`Η ενημέρωση ${p.version} ολοκληρώθηκε`,100)
-   for(const f of readdirSync(updateDir()))if(/\.exe$/i.test(f))void unlink(join(updateDir(),f)).catch(()=>{})}}catch{/* no pending update */}
+   // Health signal: once the main window is ready-to-show, write ok.json so the patch helper knows the app started successfully.
+   const writeOk=()=>writeFile(join(updateDir(),'ok.json'),JSON.stringify({version:app.getVersion()})).catch(()=>{})
+   if(main&&!main.isDestroyed())main.once('ready-to-show',writeOk);else if(!main)app.once('browser-window-created',(_,w)=>w.once('ready-to-show',writeOk))
+   for(const f of readdirSync(updateDir()))if(/\.(exe|zip)$/i.test(f))void unlink(join(updateDir(),f)).catch(()=>{})}}catch{/* no pending update */}
  if(process.argv.includes('--picker')&&!app.isPackaged)openPicker();else{main=makeWindow();setupBackground()}
  app.on('activate',()=>{if(!main&&!picker)main=makeWindow()});app.on('window-all-closed',()=>app.quit());app.on('will-quit',event=>{if(shutting)return;event.preventDefault();shutting=true;vm.stop();void Promise.allSettled([state.close(),tty.close()]).then(()=>app.quit())})
 }

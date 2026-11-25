@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useVoice } from '../hooks/useVoice'
-import type { VoiceTranscript, VoiceIntent, VoiceConfig, VoiceMode, VoiceDevice } from '../../../contracts'
+import type { VoiceTranscript, VoiceIntent, VoiceConfig, VoiceDevice } from '../../../contracts'
 
 export function VoicePanel() {
   const {
@@ -18,7 +18,6 @@ export function VoicePanel() {
     chat,
     setChat,
     toggleListening,
-    setMode,
     updateConfig,
     injectText,
     speak,
@@ -63,8 +62,6 @@ export function VoicePanel() {
     await updateConfig(settings)
     setShowSettings(false)
   }
-
-  const getModeLabel = (mode: VoiceMode) => mode === 'accurate' ? 'Ακριβής υπαγόρευση (Whisper)' : 'Γρήγορη υπαγόρευση (Parakeet)'
 
   if (!ready) {
     return (
@@ -115,8 +112,6 @@ export function VoicePanel() {
           onChange={handleSettingChange}
           onApply={applySettings}
           onCancel={() => setShowSettings(false)}
-          currentMode={status.mode === 'fast' ? 'fast' : 'accurate'}
-          onModeChange={setMode}
           onPreview={async (provider, voice) => { await updateConfig({ tts_provider: provider, tts_voice: voice }); setSettings(prev => ({ ...prev, tts_provider: provider, tts_voice: voice })); await speak('Γεια σου χρήστη, είμαι η Ίρις. Το terminal είναι έτοιμο και το model φορτώθηκε.') }}
           devices={devices}
           deviceError={deviceError}
@@ -145,7 +140,6 @@ export function VoicePanel() {
           onSpeak={speak}
           onClearHistory={clearHistory}
           onToggleListening={toggleListening}
-          onSetMode={setMode}
         />
       )}
 
@@ -173,7 +167,6 @@ function VoiceTranscriptView({
   onSpeak,
   onClearHistory,
   onToggleListening,
-  onSetMode,
 }: {
   transcripts: VoiceTranscript[]
   intents: VoiceIntent[]
@@ -187,7 +180,6 @@ function VoiceTranscriptView({
   onSpeak: (text: string) => void
   onClearHistory: () => void
   onToggleListening: () => void
-  onSetMode: (mode: VoiceMode) => void
 }) {
   return (
     <div className="voice-content">
@@ -208,24 +200,6 @@ function VoiceTranscriptView({
           {status.listening ? 'ΑΚΡΟΑΣΗ…' : status.voice_active ? 'Πατήστε για ακρόαση' : 'Πες «Ίρις» για αφύπνιση'}
         </span>
       </button>
-
-      {/* Mode selector */}
-      <div className="voice-mode-selector">
-        <button
-          className={`mode-btn ${status.mode === 'accurate' ? 'active' : ''}`}
-          onClick={() => onSetMode('accurate')}
-          disabled={!status.voice_active}
-        >
-          Ακριβής
-        </button>
-        <button
-          className={`mode-btn ${status.mode === 'fast' ? 'active' : ''}`}
-          onClick={() => onSetMode('fast')}
-          disabled={!status.voice_active}
-        >
-          Γρήγορη
-        </button>
-      </div>
 
       {/* TTS Speaking indicator */}
       {isSpeaking && (
@@ -328,8 +302,6 @@ function VoiceSettingsPanel({
   onChange,
   onApply,
   onCancel,
-  currentMode,
-  onModeChange,
   onPreview,
   devices,
   deviceError,
@@ -341,8 +313,6 @@ function VoiceSettingsPanel({
   onChange: (key: keyof VoiceConfig, value: any) => void
   onApply: () => void
   onCancel: () => void
-  currentMode: VoiceMode
-  onModeChange: (mode: VoiceMode) => void
   onPreview: (provider: string, voice: string) => Promise<void>
   devices: VoiceDevice[]
   deviceError: string | null
@@ -490,12 +460,10 @@ function VoiceSettingsPanel({
       <section className="settings-section">
         <h3>ASR (Speech Recognition)</h3>
         {/* Model path/device are fixed by the installed models; the old presets pointed to models that are not installed. */}
-        <label className="setting-row"><span>Υπαγόρευση</span>
-          <select value={currentMode} onChange={e => onModeChange(e.target.value as VoiceMode)}>
-            <option value="fast">Γρήγορη · Parakeet ελληνικό (~0,6 s)</option>
-            <option value="accurate">Ακριβής · Whisper (~10 s)</option>
-          </select>
-        </label>
+        <div className="setting-row">
+          <span>Υπαγόρευση</span>
+          <span>Γρήγορη · Parakeet ελληνικό (~0,6 s)</span>
+        </div>
         <small className="setting-hint">Ελληνικά και αγγλικά μαζί: όροι όπως terminal, model, commit γράφονται στα αγγλικά. Πρόσθεσε δικούς σου στο iris-voice/english_terms.json.</small>
       </section>
 

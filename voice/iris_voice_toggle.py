@@ -111,6 +111,8 @@ _CUSTOM_CORRECTIONS_CACHE: Optional[dict[str, str]] = None
 _TTS_LOCK = threading.Lock()
 _TTS_STOP = threading.Event()
 _PIPER_AUDIO_CACHE = AudioCache()
+_EDGE_COOLDOWN_UNTIL: float = 0.0
+_EDGE_COOLDOWN_LOCK = threading.Lock()
 
 DEFAULT_AI_SYSTEM_PROMPT = """You are Iris, a voice assistant running on Windows. The user speaks Greek.
 You receive transcribed voice input and must decide what to do.
@@ -456,12 +458,39 @@ _IRIS_LEADING_ONLY = {"αρησ"}
 
 def normalize_iris_name(text: str) -> str:
     """Write the assistant's name as "Ίρις" (Parakeet often hears "Άιρης")."""
-    def fix(m: re.Match) -> str:
+    _VOCATIVE_TRIGGERS = {"ειπα", "λεω", "σου", "ξυπνα", "hey", "εσυ"}
+    words = list(re.finditer(r"\w+", text, re.UNICODE))
+    result = text
+    offset = 0
+    for i, m in enumerate(words):
         key = _accentless_lower(m.group())
-        if key in _IRIS_SPELLINGS or (key in _IRIS_LEADING_ONLY and not text[:m.start()].strip()):
-            return "Ίρις"
-        return m.group()
-    return re.sub(r"\w+", fix, text, flags=re.UNICODE)
+        should_replace = False
+        if key in _IRIS_SPELLINGS:
+            should_replace = True
+        elif key in _IRIS_LEADING_ONLY:
+            # Check if first word
+            if not text[:m.start()].strip():
+                should_replace = True
+            # Check if followed by comma (vocative)
+            elif m.end() < len(text) and text[m.end():].lstrip().startswith(","):
+                should_replace = True
+            # Check if preceded by vocative trigger word
+            elif i > 0:
+                prev_word = _accentless_lower(words[i - 1].group())
+                if prev_word in _VOCATIVE_TRIGGERS:
+                    should_replace = True
+                # Check if preceded by punctuation
+                elif words[i - 1].end() < m.start():
+                    between = text[words[i - 1].end():m.start()]
+                    if any(p in between for p in ",.!?"):
+                        should_replace = True
+        if should_replace:
+            old_len = len(m.group())
+            new_text = "Ίρις"
+            pos = m.start() + offset
+            result = result[:pos] + new_text + result[pos + old_len:]
+            offset += len(new_text) - old_len
+    return result
 
 
 def _wake_prefix_end(text: str, wake_phrases: str = "") -> int:
@@ -1321,6 +1350,7 @@ def _speak_sapi_sync(text: str, cfg: Config) -> None:
 
 
 def _speak_edge_sync(text: str, cfg: Config) -> None:
+    global _EDGE_COOLDOWN_UNTIL
     try:
         import asyncio
         import edge_tts  # type: ignore
@@ -1341,6 +1371,10 @@ def _speak_edge_sync(text: str, cfg: Config) -> None:
         os.utime(cached)  # keep recently used phrases when trimming
         _play_media_file_sync(cached)
         return
+    # Check cooldown AFTER cache check so cached phrases still work during cooldown
+    with _EDGE_COOLDOWN_LOCK:
+        if time.monotonic() < _EDGE_COOLDOWN_UNTIL:
+            raise RuntimeError("edge-tts cooling down after 429")
     media_path = cache_dir / f"{key}.tmp-{uuid.uuid4().hex}.mp3"
 
     async def _save() -> None:
@@ -1356,6 +1390,12 @@ def _speak_edge_sync(text: str, cfg: Config) -> None:
         files = sorted(cache_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
         for old in files[:-400]:  # bounded cache (~400 phrases)
             old.unlink(missing_ok=True)
+    except Exception as exc:
+        if "429" in str(exc):
+            with _EDGE_COOLDOWN_LOCK:
+                _EDGE_COOLDOWN_UNTIL = time.monotonic() + 600.0
+            log("Edge TTS rate-limited (429); using fallback for 10 min.")
+        raise
     finally:
         try:
             media_path.unlink(missing_ok=True)

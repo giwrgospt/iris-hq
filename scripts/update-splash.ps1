@@ -1,13 +1,19 @@
 ﻿# Iris HQ update splash (shown while the app is closed for the install). Same look as the in-app splash:
-# logo, status line and a violet progress bar. Waits for the old app to exit, runs the NSIS installer
-# silently (--force-run reopens the app), then closes once the new app window is up.
+# logo, status line and a violet progress bar. Installer mode waits for the old app to exit, runs the NSIS
+# installer silently, then closes once the new app window is up. Patch mode extracts app.asar + hq into
+# Resources with backup/restore and waits for ok.json health signal.
 param(
-  [Parameter(Mandatory = $true)][string]$Installer,
+  [string]$Installer = '',
+  [string]$Patch = '',
+  [string]$Resources = '',
   [string]$Logo = '',
   [string]$Version = '',
   [int]$WaitPid = 0,
   [string]$AppExe = ''
 )
+if (-not $Installer -and -not $Patch) { throw 'Either -Installer or -Patch must be specified' }
+if ($Patch -and -not $Resources) { throw '-Resources is required for patch mode' }
+$isPatch = [bool]$Patch
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 # Own taskbar identity: without it the window groups under powershell.exe and shows the PowerShell logo.
@@ -44,7 +50,8 @@ function New-Label($text, $size, $color, $y, $bold) {
   $l.Size = New-Object Drawing.Size($W, 24); $l.Location = New-Object Drawing.Point(0, $y); $l
 }
 $title = New-Label 'Iris HQ' 12.5 $ink 214 $true
-$status = New-Label ("Εγκατάσταση ενημέρωσης $Version…").Replace('  ', ' ') 9 $muted 240 $false
+$statusText = if ($isPatch) { "Εφαρμογή ενημέρωσης $Version…" } else { "Εγκατάσταση ενημέρωσης $Version…" }
+$status = New-Label $statusText.Replace('  ', ' ') 9 $muted 240 $false
 
 $bar = New-Object Windows.Forms.Panel; $bar.BackColor = $track; $bar.Size = New-Object Drawing.Size(200, 4); $bar.Location = New-Object Drawing.Point(50, 282)
 $seg = New-Object Windows.Forms.Panel; $seg.BackColor = $accent; $seg.Size = New-Object Drawing.Size(70, 4); $seg.Location = New-Object Drawing.Point(-70, 0)
@@ -54,7 +61,7 @@ $form.Controls.AddRange(@($pic, $title, $status, $bar))
 $anim = New-Object Windows.Forms.Timer; $anim.Interval = 16
 $anim.Add_Tick({ $x = $seg.Left + 4; if ($x -gt 200) { $x = -70 }; $seg.Left = $x })
 
-$script:phase = 'wait-old'; $script:t0 = Get-Date; $script:proc = $null
+$script:phase = 'wait-old'; $script:t0 = Get-Date; $script:proc = $null; $script:retries = 0
 $steps = New-Object Windows.Forms.Timer; $steps.Interval = 250
 $steps.Add_Tick({
   $elapsed = ((Get-Date) - $script:t0).TotalSeconds
@@ -62,8 +69,105 @@ $steps.Add_Tick({
     'wait-old' {
       $alive = $WaitPid -gt 0 -and (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue)
       if (-not $alive -or $elapsed -gt 20) {
-        $script:proc = Start-Process -FilePath $Installer -ArgumentList '/S', '--force-run' -PassThru
-        $script:phase = 'install'; $script:t0 = Get-Date
+        if ($isPatch) {
+          # Patch mode: wait for app.asar to be releasable (Electron may hold it briefly after exit)
+          $asarPath = Join-Path $Resources 'app.asar'
+          $canRename = $false
+          try {
+            $tmp = $asarPath + '.test'
+            if (Test-Path $asarPath) {
+              Rename-Item -LiteralPath $asarPath -NewName $tmp -ErrorAction Stop
+              Rename-Item -LiteralPath $tmp -NewName $asarPath -ErrorAction Stop
+            }
+            $canRename = $true
+          } catch { }
+          if ($canRename -or $script:retries -gt 80) {
+            if (-not $canRename) {
+              $status.Text = 'Δεν μπορώ να ενημερώσω — ανοίγω ξανά το Iris HQ.'; $status.ForeColor = [Drawing.Color]::FromArgb(255, 161, 174)
+              $script:phase = 'failed'; $script:t0 = Get-Date
+            } else {
+              $script:phase = 'patch'; $script:t0 = Get-Date
+            }
+          } else { $script:retries++ }
+        } else {
+          $script:proc = Start-Process -FilePath $Installer -ArgumentList '/S', '--force-run' -PassThru
+          $script:phase = 'install'; $script:t0 = Get-Date
+        }
+      }
+    }
+    'patch' {
+      # Patch mode: backup, extract, verify, cleanup
+      try {
+        $asarPath = Join-Path $Resources 'app.asar'
+        $hqPath = Join-Path $Resources 'hq'
+        $asarBak = $asarPath + '.bak'
+        $hqBak = $hqPath + '.bak'
+        # Delete old backups
+        if (Test-Path $asarBak) { Remove-Item -LiteralPath $asarBak -Force }
+        if (Test-Path $hqBak) { Remove-Item -LiteralPath $hqBak -Recurse -Force }
+        # Backup current
+        if (Test-Path $asarPath) { Rename-Item -LiteralPath $asarPath -NewName (Split-Path $asarBak -Leaf) -ErrorAction Stop }
+        if (Test-Path $hqPath) { Rename-Item -LiteralPath $hqPath -NewName (Split-Path $hqBak -Leaf) -ErrorAction Stop }
+        # Extract patch (prefer Windows tar over Expand-Archive for speed and correctness)
+        $tar = if (Test-Path 'C:\Windows\System32\tar.exe') { 'C:\Windows\System32\tar.exe' } else { $null }
+        if ($tar) {
+          & $tar -x -f $Patch -C $Resources 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "tar exit $LASTEXITCODE" }
+        } else {
+          Expand-Archive -LiteralPath $Patch -DestinationPath $Resources -Force -ErrorAction Stop
+        }
+        # Verify extraction succeeded
+        if (-not (Test-Path $asarPath)) { throw 'app.asar not extracted' }
+        if (-not (Test-Path $hqPath)) { throw 'hq not extracted' }
+        $status.Text = 'Ξεκινά το Iris HQ…'; $script:phase = 'launch-patch'; $script:t0 = Get-Date
+      } catch {
+        # Restore backups on failure
+        $asarPath = Join-Path $Resources 'app.asar'; $hqPath = Join-Path $Resources 'hq'
+        $asarBak = $asarPath + '.bak'; $hqBak = $hqPath + '.bak'
+        if (Test-Path $asarPath) { Remove-Item -LiteralPath $asarPath -Force -ErrorAction SilentlyContinue }
+        if (Test-Path $hqPath) { Remove-Item -LiteralPath $hqPath -Recurse -Force -ErrorAction SilentlyContinue }
+        if (Test-Path $asarBak) { Rename-Item -LiteralPath $asarBak -NewName (Split-Path $asarPath -Leaf) -ErrorAction SilentlyContinue }
+        if (Test-Path $hqBak) { Rename-Item -LiteralPath $hqBak -NewName (Split-Path $hqPath -Leaf) -ErrorAction SilentlyContinue }
+        $status.Text = 'Η ενημέρωση απέτυχε — ανοίγω ξανά το Iris HQ.'; $status.ForeColor = [Drawing.Color]::FromArgb(255, 161, 174)
+        $script:phase = 'failed'; $script:t0 = Get-Date
+      }
+    }
+    'launch-patch' {
+      # Delete old ok.json before launching
+      $okPath = Join-Path $PSScriptRoot 'ok.json'
+      if (Test-Path $okPath) { Remove-Item -LiteralPath $okPath -Force -ErrorAction SilentlyContinue }
+      if ($AppExe -and (Test-Path -LiteralPath $AppExe)) { Start-Process -FilePath $AppExe }
+      $script:phase = 'verify-patch'; $script:t0 = Get-Date
+    }
+    'verify-patch' {
+      # Wait for ok.json with matching version (up to 30s)
+      $okPath = Join-Path $PSScriptRoot 'ok.json'
+      $success = $false
+      if ((Test-Path $okPath) -and $elapsed -lt 30) {
+        try {
+          $ok = Get-Content -LiteralPath $okPath -Raw -ErrorAction Stop | ConvertFrom-Json
+          if ($ok.version -eq $Version) { $success = $true }
+        } catch { }
+      }
+      if ($success) {
+        # Patch verified, delete backups
+        $asarBak = Join-Path $Resources 'app.asar.bak'
+        $hqBak = Join-Path $Resources 'hq.bak'
+        if (Test-Path $asarBak) { Remove-Item -LiteralPath $asarBak -Force -ErrorAction SilentlyContinue }
+        if (Test-Path $hqBak) { Remove-Item -LiteralPath $hqBak -Recurse -Force -ErrorAction SilentlyContinue }
+        $form.Close()
+      } elseif ($elapsed -gt 30) {
+        # Timeout: kill the app, restore backups, relaunch old version
+        Get-Process -Name 'Iris HQ' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $AppExe } | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2  # let Windows release the file locks before restoring
+        $asarPath = Join-Path $Resources 'app.asar'; $hqPath = Join-Path $Resources 'hq'
+        $asarBak = $asarPath + '.bak'; $hqBak = $hqPath + '.bak'
+        if (Test-Path $asarPath) { Remove-Item -LiteralPath $asarPath -Force -ErrorAction SilentlyContinue }
+        if (Test-Path $hqPath) { Remove-Item -LiteralPath $hqPath -Recurse -Force -ErrorAction SilentlyContinue }
+        if (Test-Path $asarBak) { Rename-Item -LiteralPath $asarBak -NewName (Split-Path $asarPath -Leaf) -ErrorAction SilentlyContinue }
+        if (Test-Path $hqBak) { Rename-Item -LiteralPath $hqBak -NewName (Split-Path $hqPath -Leaf) -ErrorAction SilentlyContinue }
+        $status.Text = 'Η ενημέρωση απέτυχε — ανοίγω ξανά το Iris HQ.'; $status.ForeColor = [Drawing.Color]::FromArgb(255, 161, 174)
+        $script:phase = 'failed'; $script:t0 = Get-Date
       }
     }
     'install' {
