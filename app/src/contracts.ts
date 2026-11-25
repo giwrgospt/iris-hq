@@ -16,6 +16,8 @@ export type TerminalStatus={attached:boolean;piRunning:boolean;pid?:number}
 export type ActionResult={ok:boolean;error?:string;injected?:boolean;conflicts?:string[];project?:Project}
 export type VoiceMode = 'accurate' | 'fast'
 
+export type VoiceDevice = { selector: string; name: string; hostapi: string; default: boolean }
+
 export type VoiceStatus = {
   listening: boolean
   mode: VoiceMode | 'meta'
@@ -85,6 +87,7 @@ export type VoiceConfig = {
   model: string
   device: string
   compute_type: string
+  input_device?: string | null
 }
 
 export type VoiceEvent =
@@ -114,6 +117,7 @@ export type VoiceAction =
   | { type: 'get_config'; payload: {}; requestId?: number }
   | { type: 'shutdown'; payload: {}; requestId?: number }
   | { type: 'timer_list'; payload: {}; requestId?: number }
+  | { type: 'list_devices'; payload: {}; requestId?: number }
   | { type: 'timer_cancel'; payload: { id: number }; requestId?: number }
 
 // Response from voice process for requests with requestId
@@ -139,6 +143,6 @@ export interface API {
  decisions:{decidePlan(slug:string,decision:Decision,note:string):Promise<ActionResult>;decideApproval(slug:string,id:string,decision:Decision,note:string):Promise<ActionResult>}
  timeline:{query(filter:LogQuery):Promise<{events:LogEvent[];next:LogCursor|null}>}
  globalExtension:{status():Promise<{path:string;installed:boolean;source:string|null}>;set(enabled:boolean):Promise<ActionResult>}
- voice:{onEvent(fn:(event:VoiceEvent)=>void):()=>void;startListening():Promise<void>;stopListening():Promise<void>;setMode(mode:VoiceMode):Promise<void>;setConfig(config:Partial<VoiceConfig>):Promise<VoiceConfig>;injectText(text:string):Promise<void>;speak(text:string):Promise<void>;getStatus():Promise<VoiceStatus>;getState():Promise<VoiceState>;getAnnounce():Promise<boolean>;setAnnounce(on:boolean):Promise<boolean>;getChat():Promise<boolean>;setChat(on:boolean):Promise<boolean>;listTimers():Promise<{timers:TimerInfo[]}>;cancelTimer(id:number):Promise<{ok:boolean}>}
+ voice:{onEvent(fn:(event:VoiceEvent)=>void):()=>void;startListening():Promise<void>;stopListening():Promise<void>;setMode(mode:VoiceMode):Promise<void>;setConfig(config:Partial<VoiceConfig>):Promise<VoiceConfig>;injectText(text:string):Promise<void>;speak(text:string):Promise<void>;getStatus():Promise<VoiceStatus>;getState():Promise<VoiceState>;getAnnounce():Promise<boolean>;setAnnounce(on:boolean):Promise<boolean>;getChat():Promise<boolean>;setChat(on:boolean):Promise<boolean>;listTimers():Promise<{timers:TimerInfo[]}>;cancelTimer(id:number):Promise<{ok:boolean}>;listDevices():Promise<VoiceDevice[]>}
 }
 declare global {interface Window {api:API}}

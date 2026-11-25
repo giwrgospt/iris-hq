@@ -1,5 +1,7 @@
 ---
 description: "Design typed contracts and audit boundaries before implementation. Own app/src/preload/** and app/src/contracts.ts. Inspect but never edit PTY, renderer screens, telemetry or state implementation."
+model: anthropic/claude-sonnet-4-5
+thinking: low
 tools: read, grep, find, ls, edit, write, bash
 ---
 

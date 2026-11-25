@@ -231,6 +231,7 @@ async function start(){
  handler('voice:getAnnounce',()=>announceOn)
  handler('voice:setAnnounce',(_e,on)=>{if(typeof on!=='boolean')throw Error('Invalid value');announceOn=on;return announceOn})
  handler('voice:listTimers',()=>vm.listTimers());handler('voice:cancelTimer',(_e,id)=>vm.cancelTimer(int(id,1,1_000_000)));
+ handler('voice:listDevices',()=>vm.listDevices())
  handler('alarm:setRinging',(_e,on)=>{if(typeof on!=='boolean')throw Error('Invalid value');ringing=on;if(on)showMain()});
  handler('voice:getChat',()=>chatOn);handler('voice:setChat',(_e,on)=>{if(typeof on!=='boolean')throw Error('Invalid value');chatOn=on;if(!on)voiceAsked=0;return chatOn})
 

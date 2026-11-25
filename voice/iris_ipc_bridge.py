@@ -24,8 +24,9 @@ if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
 # Import after path setup
-from iris_voice_toggle import IrisVoiceBridge, Config, load_config  # type: ignore
+from iris_voice_toggle import IrisVoiceBridge, Config, load_config, save_config  # type: ignore
 import iris_voice_toggle
+import sounddevice as sd
 
 # Redirect log output to stderr to avoid interfering with JSON IPC on stdout
 original_log = iris_voice_toggle.log
@@ -83,6 +84,78 @@ class IPCBridge:
         self._out_lock = threading.Lock()
         self._original_callbacks = {}
         self._install_callbacks()
+
+    def _list_devices(self) -> list[dict]:
+        """Input microphones, one per physical device, for the HQ picker.
+
+        Iris records through DirectSound (it resamples to 16 kHz), else MME. MME cuts names at
+        31 characters, so an MME entry whose name starts a DirectSound name is the same mic.
+        Virtual entries (Sound Mapper, DirectSound's primary capture driver, localized) are skipped.
+        """
+        try:
+            default_input = sd.query_devices(kind="input")["index"]
+        except Exception:
+            default_input = None
+        rows = []
+        for idx, dev in enumerate(sd.query_devices()):
+            if dev["max_input_channels"] <= 0 or dev["name"] in ("Microsoft Sound Mapper - Input", "Primary Sound Capture Driver"):
+                continue
+            api = sd.query_hostapis(dev["hostapi"])
+            if api["name"] == "Windows DirectSound" and idx == api.get("default_input_device"):
+                continue  # DirectSound's "Primary Sound Capture Driver" (its name is localized)
+            rows.append((idx, dev["name"], api["name"]))
+        chosen: list[dict] = []
+        for host_api in ("Windows DirectSound", "MME"):
+            for idx, name, host in rows:
+                if host != host_api:
+                    continue
+                same = next((c for c in chosen if c["name"].startswith(name)), None)
+                if same is not None:
+                    same["default"] = same["default"] or idx == default_input
+                    continue
+                selector = f"{name}, {host}"
+                try:  # must resolve uniquely to this device (sounddevice raises on ambiguous names)
+                    resolved = sd.query_devices(selector, "input")
+                    if resolved.get("name") != name or sd.query_hostapis(resolved["hostapi"])["name"] != host:
+                        continue
+                except Exception:
+                    continue
+                chosen.append({"selector": selector, "name": name, "hostapi": host, "default": idx == default_input})
+        chosen.sort(key=lambda c: (not c["default"], c["name"].lower()))
+        return chosen
+
+    def _set_input_device(self, value: str | None) -> None:
+        """Validate and set input_device config."""
+        cfg = self.bridge.cfg
+        
+        # Empty string or None -> Windows default
+        if value == '' or value is None:
+            cfg.input_device = None
+            save_config(cfg, ['input_device'])
+            return
+        
+        # Validate that the device resolves
+        try:
+            sd.query_devices(value, 'input')
+        except Exception as e:
+            raise ValueError(f"Η συσκευή '{value}' δεν βρέθηκε ή δεν είναι έγκυρο μικρόφωνο: {e}")
+        
+        # Update config and persist
+        cfg.input_device = value
+        save_config(cfg, ['input_device'])
+        
+        # If currently listening, restart the audio stream
+        if hasattr(self.bridge, 'segmenter') and self.bridge.segmenter.is_listening:
+            try:
+                # Stop and restart to apply the new device
+                self.bridge.on_hotkey()  # stop
+                time.sleep(0.3)
+                self.bridge.on_hotkey()  # start
+                self._send("status", {"message": f"Αλλαγή μικροφώνου σε {value}"})
+            except Exception as e:
+                # If restart fails, stay stopped and report
+                self._send("status", {"message": f"Αποτυχία εναλλαγής μικροφώνου: {e}", "listening": False})
+                self._send("error", {"message": f"Σφάλμα μικροφώνου: {e}"})
 
     def _install_callbacks(self) -> None:
         """Wrap bridge callbacks to emit IPC events."""
@@ -242,10 +315,13 @@ class IPCBridge:
         elif error:
             self._send("error", {"message": error})
 
+
     def _dispatch(self, msg: dict) -> Any:
         msg_type = msg.get("type")
         payload = msg.get("payload", {})
 
+        if msg_type == "list_devices":
+            return {"devices": self._list_devices()}
         if msg_type == "start_listening":
             if not self.bridge.segmenter.is_listening:
                 self.bridge.on_hotkey()
@@ -327,6 +403,7 @@ class IPCBridge:
             "model": "model",
             "device": "device",
             "compute_type": "compute_type",
+            "input_device": "input_device",
         }
         
         updates = {}
@@ -334,6 +411,13 @@ class IPCBridge:
             if key not in payload:
                 continue
             value, current = payload[key], getattr(cfg, attr)
+            # Special handling for input_device (can be None, empty string, or string)
+            if key == "input_device":
+                if value is not None and value != '' and not isinstance(value, str):
+                    raise ValueError(f"Invalid value for {key}")
+                # Delegate validation and stream restart to _set_input_device
+                self._set_input_device(value)
+                continue
             # Keep the configured type: a wrong UI value must not corrupt the running config.
             if isinstance(current, bool):
                 ok = isinstance(value, bool)
@@ -350,7 +434,6 @@ class IPCBridge:
 
         if changed:
             # Save to config.json (only the changed keys)
-            from iris_voice_toggle import save_config
             save_config(cfg, list(updates))
             self._send("config", self._serialize_config(cfg))
 
@@ -378,6 +461,7 @@ class IPCBridge:
             "model": cfg.model,
             "device": cfg.device,
             "compute_type": cfg.compute_type,
+            "input_device": cfg.input_device,
         }
 
     def _send(self, type_: str, payload: dict) -> None:

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useVoice } from '../hooks/useVoice'
-import type { VoiceTranscript, VoiceIntent, VoiceConfig, VoiceMode } from '../../../contracts'
+import type { VoiceTranscript, VoiceIntent, VoiceConfig, VoiceMode, VoiceDevice } from '../../../contracts'
 
 export function VoicePanel() {
   const {
@@ -28,10 +28,32 @@ export function VoicePanel() {
   const [showSettings, setShowSettings] = useState(false)
   const [draftText, setDraftText] = useState('')
   const [settings, setSettings] = useState<Partial<VoiceConfig>>({})
+  const [devices, setDevices] = useState<VoiceDevice[]>([])
+  const [deviceError, setDeviceError] = useState<string | null>(null)
+  const [loadingDevices, setLoadingDevices] = useState(false)
 
   useEffect(() => {
     if (config) setSettings(config)
   }, [config])
+
+  const loadDevices = async () => {
+    setLoadingDevices(true)
+    setDeviceError(null)
+    try {
+      const list = await window.api.voice.listDevices()
+      setDevices(list)
+    } catch (err) {
+      setDeviceError(err instanceof Error ? err.message : 'Αποτυχία φόρτωσης συσκευών')
+    } finally {
+      setLoadingDevices(false)
+    }
+  }
+
+  useEffect(() => {
+    if (showSettings) {
+      void loadDevices()
+    }
+  }, [showSettings])
 
   const handleSettingChange = (key: keyof VoiceConfig, value: any) => {
     setSettings(prev => ({ ...prev, [key]: value }))
@@ -96,6 +118,18 @@ export function VoicePanel() {
           currentMode={status.mode === 'fast' ? 'fast' : 'accurate'}
           onModeChange={setMode}
           onPreview={async (provider, voice) => { await updateConfig({ tts_provider: provider, tts_voice: voice }); setSettings(prev => ({ ...prev, tts_provider: provider, tts_voice: voice })); await speak('Γεια σου χρήστη, είμαι η Ίρις. Το terminal είναι έτοιμο και το model φορτώθηκε.') }}
+          devices={devices}
+          deviceError={deviceError}
+          loadingDevices={loadingDevices}
+          onReloadDevices={loadDevices}
+          onDeviceChange={async (deviceId) => {
+            try {
+              await updateConfig({ input_device: deviceId })
+              setSettings(prev => ({ ...prev, input_device: deviceId }))
+            } catch (err) {
+              setDeviceError(err instanceof Error ? err.message : 'Αποτυχία ενημέρωσης συσκευής')
+            }
+          }}
         />
       ) : (
         <VoiceTranscriptView
@@ -297,6 +331,11 @@ function VoiceSettingsPanel({
   currentMode,
   onModeChange,
   onPreview,
+  devices,
+  deviceError,
+  loadingDevices,
+  onReloadDevices,
+  onDeviceChange,
 }: {
   config: Partial<VoiceConfig>
   onChange: (key: keyof VoiceConfig, value: any) => void
@@ -305,6 +344,11 @@ function VoiceSettingsPanel({
   currentMode: VoiceMode
   onModeChange: (mode: VoiceMode) => void
   onPreview: (provider: string, voice: string) => Promise<void>
+  devices: VoiceDevice[]
+  deviceError: string | null
+  loadingDevices: boolean
+  onReloadDevices: () => Promise<void>
+  onDeviceChange: (deviceId: string | null) => Promise<void>
 }) {
   const toggle = (key: keyof VoiceConfig) => {
     const val = !config[key]
@@ -344,21 +388,13 @@ function VoiceSettingsPanel({
     </label>
   )
 
+  // Get the current input device value - could be a string ID, empty string, or null
+  const currentDeviceId = config.input_device ?? ''
+  // Check if the saved device is in the list
+  const selectedDeviceExists = currentDeviceId === '' || devices.some(d => d.selector === currentDeviceId)
+
   return (
     <div className="voice-settings">
-      <section className="settings-section">
-        <h3>Γενικά</h3>
-        <label className="setting-row checkbox">
-          <input type="checkbox" checked={config.auto_paste ?? false} onChange={e => onChange('auto_paste', e.target.checked)} />
-          <span>Αυτόματη επικόλληση στο terminal</span>
-        </label>
-        <label className="setting-row checkbox">
-          <input type="checkbox" checked={config.press_enter ?? false} onChange={e => onChange('press_enter', e.target.checked)} />
-          <span>Πάτα Enter μετά την επικόλληση</span>
-        </label>
-        {numberInput('paste_delay_ms', 'Καθυστέρηση επικόλλησης (ms)', 0, 2000)}
-        {textInput('focus_window_title', 'Τίτλος παραθύρου στόχου (π.χ. Tabby)')}
-      </section>
 
       <section className="settings-section">
         <h3>TTS (Text-to-Speech)</h3>
@@ -377,16 +413,12 @@ function VoiceSettingsPanel({
         <small className="setting-hint">Οι φωνές Microsoft θέλουν internet· χωρίς σύνδεση η Ίρις μιλά αυτόματα με το Piper. Οι φράσεις που επαναλαμβάνονται αποθηκεύονται και παίζουν αμέσως.</small>
         <label className="setting-row checkbox">
           <input type="checkbox" checked={config.tts_echo_transcription ?? false} onChange={e => onChange('tts_echo_transcription', e.target.checked)} />
-          <span>Ακούστε την μεταγραφή (echo)</span>
+          <span>Η Ίρις επαναλαμβάνει ό,τι κατάλαβε</span>
         </label>
       </section>
 
       <section className="settings-section">
         <h3>AI & Intent Parser</h3>
-        <label className="setting-row checkbox">
-          <input type="checkbox" checked={config.ai_enabled ?? false} onChange={e => onChange('ai_enabled', e.target.checked)} />
-          <span>Ενεργοποίηση AI layer</span>
-        </label>
         <label className="setting-row checkbox">
           <input type="checkbox" checked={config.intent_parser_enabled ?? false} onChange={e => onChange('intent_parser_enabled', e.target.checked)} />
           <span>Parser εντολών (γρήγορη διαδρομή)</span>
@@ -412,6 +444,47 @@ function VoiceSettingsPanel({
           <span>Αυτόματη παύση μετά από σιγή</span>
         </label>
         {numberInput('auto_stop_silence_seconds', 'Δευτερόλεπτα σιγής για παύση', 1, 60)}
+      </section>
+
+      <section className="settings-section">
+        <h3>Μικρόφωνο</h3>
+        <label className="setting-row" htmlFor="input-device-select">
+          <span>Συσκευή εισόδου</span>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flex: 1 }}>
+            <select
+              id="input-device-select"
+              value={currentDeviceId}
+              onChange={e => void onDeviceChange(e.target.value || null)}
+              disabled={loadingDevices}
+              style={{ flex: 1 }}
+            >
+              <option value="">Προεπιλογή των Windows</option>
+              {!selectedDeviceExists && currentDeviceId && (
+                <option value={currentDeviceId}>{currentDeviceId} — δεν βρέθηκε</option>
+              )}
+              {devices.map(d => (
+                <option key={d.selector} value={d.selector}>
+                  {d.name}{d.default ? ' (προεπιλογή)' : ''}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="secondary"
+              title="Ανανέωση λίστας"
+              onClick={() => void onReloadDevices()}
+              disabled={loadingDevices}
+              aria-label="Ανανέωση λίστας συσκευών"
+            >
+              ↻
+            </button>
+          </div>
+        </label>
+        {deviceError && (
+          <div className="setting-error" role="alert">
+            ⚠️ {deviceError}
+          </div>
+        )}
       </section>
 
       <section className="settings-section">

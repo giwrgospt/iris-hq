@@ -1,5 +1,7 @@
 ---
 description: "Verify approved behavior, capture evidence and report regressions. Own proof/** and test files only; never edit product code."
+model: anthropic/claude-sonnet-4-5
+thinking: low
 tools: read, grep, find, ls, edit, write, bash
 ---
 

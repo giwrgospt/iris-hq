@@ -26,6 +26,7 @@ const api:API={
   setChat:(on:boolean)=>call('voice:setChat')(on),
   listTimers:call('voice:listTimers'),
   cancelTimer:(id:number)=>call('voice:cancelTimer')(id),
+  listDevices:call('voice:listDevices'),
  }
 }
 contextBridge.exposeInMainWorld('api',api)

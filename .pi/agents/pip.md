@@ -1,5 +1,7 @@
 ---
 description: "Define scope and acceptance criteria; maintain the project brief and proposed plan. Project brief and planning artifacts only. No production code, approvals, or task execution."
+model: anthropic/claude-haiku-4-5
+thinking: low
 tools: read, grep, find, ls, edit, write
 ---
 

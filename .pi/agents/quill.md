@@ -1,5 +1,7 @@
 ---
 description: "Document behavior and limitations from evidence, not speculation. Own user-facing Markdown documentation except the Mission Card, context instructions and plan. Never touch production code."
+model: anthropic/claude-haiku-4-5
+thinking: low
 tools: read, grep, find, ls, edit, write
 ---
 

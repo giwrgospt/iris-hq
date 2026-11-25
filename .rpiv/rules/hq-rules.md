@@ -21,6 +21,10 @@
 10. Η ζωντανή ρύθμιση είναι στο `ai-workspace/iris-voice/config.json` (όχι στο `~/.iris-voice`).
 11. Το Iris HQ ξεκινά τη φωνή μία φορά: για να φορτώσει αλλαγή στη φωνή χρειάζεται επανεκκίνηση του Iris HQ (βλ. κανόνα 5).
 
+## Agents και κόστος
+14. Έρευνα (αναζήτηση κώδικα, web, σύνοψη εγγράφων): agent με `model: freellmapi/auto`. Τα ευρήματα ελέγχονται πριν χρησιμοποιηθούν: `claim-verifier` με `anthropic/claude-sonnet-4-5` (thinking low) και τελικός έλεγχος από τον lead. Αν το freellmapi δεν απαντά (port 3091), πες το — όχι σιωπηλή μετάβαση σε πληρωμένο μοντέλο.
+15. Ομάδα (grim, lumi, rook, bug: Sonnet 4.5 low· pip, quill: Haiku 4.5 low) — ορίζεται στα `.pi/agents/*.md`.
+
 ## Συνέχεια
 12. Στο τέλος δουλειάς ή όταν το ζητήσει ο χρήστης, γράψε handoff στο `ai-workspace/.rpiv/artifacts/handoffs/`.
 13. Μόνιμα πράγματα (προτιμήσεις, μαθήματα) → στη μνήμη (pi-hermes-memory), όχι σε αυτό το αρχείο. Νέος κανόνας εδώ μόνο αν το πει ο χρήστης.

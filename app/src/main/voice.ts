@@ -117,5 +117,6 @@ export function createVoiceManager(irisVoicePath: string, sendEvent: (event: Voi
     getStatus: () => send({ type: 'get_status', payload: {} }),
     listTimers: () => send({ type: 'timer_list', payload: {} }),
     cancelTimer: (id: number) => send({ type: 'timer_cancel', payload: { id } }),
+    listDevices: () => send({ type: 'list_devices', payload: {} }).then((r: any) => r.devices),
   }
 }
