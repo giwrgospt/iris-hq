@@ -978,7 +978,8 @@ class StreamingSegmenter:
             hostapi = sd.query_hostapis(device_info["hostapi"])["name"]
             log(f"Input device: {device_info['name']} [{hostapi}] (selector={self.cfg.input_device!r})")
             self._mic_lease = MicrophoneLease().acquire()
-            try:
+
+            def _open_stream():
                 self._stream = sd.InputStream(
                     samplerate=self.cfg.sample_rate,
                     channels=self.cfg.channels,
@@ -988,6 +989,26 @@ class StreamingSegmenter:
                     callback=self._callback,
                 )
                 self._stream.start()
+
+            try:
+                try:
+                    _open_stream()
+                except Exception as e:
+                    # After a Windows audio device change PortAudio keeps a stale device list
+                    # (DirectSound -9999). Reload it and retry the SAME selector once.
+                    err_msg = str(e).lower()
+                    if "portaudioerror" not in type(e).__name__.lower() or not (
+                        "-9999" in err_msg or "unanticipated host error" in err_msg or "directsound error" in err_msg
+                    ):
+                        raise
+                    if self._stream is not None:
+                        self._stream.close()
+                    self._stream = None
+                    log("Microphone open failed; reloading audio devices and retrying once.")
+                    sd._terminate()
+                    sd._initialize()
+                    sd.query_devices(self.cfg.input_device, "input")
+                    _open_stream()
             except BaseException:
                 if self._stream is not None:
                     self._stream.close()  # Keep the lease if the driver cannot close safely.
@@ -1382,9 +1403,28 @@ def _speak_edge_sync(text: str, cfg: Config) -> None:
         await communicate.save(str(media_path))
 
     try:
-        asyncio.run(asyncio.wait_for(_save(), timeout=15))
-        if not media_path.exists() or media_path.stat().st_size == 0:
-            raise RuntimeError("edge-tts returned no audio")
+        # Synthesis with one retry on transient failures
+        for attempt in range(2):
+            try:
+                asyncio.run(asyncio.wait_for(_save(), timeout=15))
+                if not media_path.exists() or media_path.stat().st_size == 0:
+                    raise RuntimeError("edge-tts returned no audio")
+                break  # success
+            except Exception as retry_exc:
+                is_transient = (
+                    "NoAudioReceived" in type(retry_exc).__name__
+                    or "no audio" in str(retry_exc).lower()
+                    or isinstance(retry_exc, asyncio.TimeoutError)
+                )
+                if attempt == 0 and is_transient and "429" not in str(retry_exc):
+                    log("Edge TTS: no audio; retrying once.")
+                    time.sleep(1.0)
+                    try:
+                        media_path.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+                else:
+                    raise
         os.replace(media_path, cached)
         _play_media_file_sync(cached)
         files = sorted(cache_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
