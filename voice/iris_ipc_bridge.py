@@ -361,6 +361,9 @@ class IPCBridge:
             if text:
                 threading.Thread(target=self.bridge._speak_response, args=(text,), daemon=True).start()
             return {"ok": True}
+        if msg_type == "stop_speaking":
+            self.bridge.stop_speaking()
+            return {"ok": True}
         if msg_type == "get_status":
             return self._status()
         if msg_type == "timer_list":

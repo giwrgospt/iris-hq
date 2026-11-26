@@ -115,6 +115,7 @@ export type VoiceAction =
   | { type: 'set_config'; payload: Partial<VoiceConfig>; requestId?: number }
   | { type: 'inject_text'; payload: { text: string }; requestId?: number }
   | { type: 'speak'; payload: { text: string }; requestId?: number }
+  | { type: 'stop_speaking'; payload: {}; requestId?: number }
   | { type: 'get_status'; payload: {}; requestId?: number }
   | { type: 'get_config'; payload: {}; requestId?: number }
   | { type: 'shutdown'; payload: {}; requestId?: number }
@@ -145,6 +146,6 @@ export interface API {
  decisions:{decidePlan(slug:string,decision:Decision,note:string):Promise<ActionResult>;decideApproval(slug:string,id:string,decision:Decision,note:string):Promise<ActionResult>}
  timeline:{query(filter:LogQuery):Promise<{events:LogEvent[];next:LogCursor|null}>}
  globalExtension:{status():Promise<{path:string;installed:boolean;source:string|null}>;set(enabled:boolean):Promise<ActionResult>}
- voice:{onEvent(fn:(event:VoiceEvent)=>void):()=>void;startListening():Promise<void>;stopListening():Promise<void>;setMode(mode:VoiceMode):Promise<void>;setConfig(config:Partial<VoiceConfig>):Promise<VoiceConfig>;injectText(text:string):Promise<void>;speak(text:string):Promise<void>;getStatus():Promise<VoiceStatus>;getState():Promise<VoiceState>;getAnnounce():Promise<boolean>;setAnnounce(on:boolean):Promise<boolean>;getChat():Promise<boolean>;setChat(on:boolean):Promise<boolean>;listTimers():Promise<{timers:TimerInfo[]}>;cancelTimer(id:number):Promise<{ok:boolean}>;listDevices():Promise<VoiceDevice[]>}
+ voice:{onEvent(fn:(event:VoiceEvent)=>void):()=>void;startListening():Promise<void>;stopListening():Promise<void>;setMode(mode:VoiceMode):Promise<void>;setConfig(config:Partial<VoiceConfig>):Promise<VoiceConfig>;injectText(text:string):Promise<void>;speak(text:string):Promise<void>;stopSpeaking():Promise<void>;getStatus():Promise<VoiceStatus>;getState():Promise<VoiceState>;getAnnounce():Promise<boolean>;setAnnounce(on:boolean):Promise<boolean>;getChat():Promise<boolean>;setChat(on:boolean):Promise<boolean>;listTimers():Promise<{timers:TimerInfo[]}>;cancelTimer(id:number):Promise<{ok:boolean}>;listDevices():Promise<VoiceDevice[]>}
 }
 declare global {interface Window {api:API}}

@@ -62,6 +62,7 @@ export function useVoice() {
   }, [guard])
   const injectText = useCallback((text: string) => guard(() => window.api?.voice?.injectText(text)), [guard])
   const speak = useCallback((text: string) => guard(() => window.api?.voice?.speak(text)), [guard])
+  const stopSpeaking = useCallback(() => guard(() => window.api?.voice?.stopSpeaking()), [guard])
   const setAnnounce = useCallback(async (on: boolean) => {
     const v = await guard(() => window.api?.voice?.setAnnounce(on))
     if (typeof v === 'boolean') setAnnounceState(v)
@@ -74,6 +75,6 @@ export function useVoice() {
 
   return {
     ready, status, transcripts, lastTranscript, intents, lastIntent, isSpeaking, speakingText, metrics, config, error, announce, chat,
-    startListening, stopListening, toggleListening, setMode, updateConfig, injectText, speak, setAnnounce, setChat, clearHistory,
+    startListening, stopListening, toggleListening, setMode, updateConfig, injectText, speak, stopSpeaking, setAnnounce, setChat, clearHistory,
   }
 }

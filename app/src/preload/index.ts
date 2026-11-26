@@ -18,6 +18,7 @@ const api:API={
   setConfig:(config:Partial<VoiceConfig>)=>call('voice:setConfig')(config),
   injectText:(text:string)=>call('voice:injectText')(text),
   speak:(text:string)=>call('voice:speak')(text),
+  stopSpeaking:()=>call('voice:stopSpeaking')(),
   getStatus:call('voice:getStatus'),
   getState:call('voice:getState'),
   getAnnounce:call('voice:getAnnounce'),

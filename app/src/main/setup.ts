@@ -13,6 +13,9 @@ export function resolveVoiceDir(location: string, hqRoot: string, exists: (path:
 
 export function setupItems(location: string, piOnPath: boolean, exists: (path: string) => boolean = existsSync, hqRoot = join(location, 'iris-hq')): SetupItem[] {
   const voice = resolveVoiceDir(location, hqRoot, exists), lab = join(voice, 'iris-asr-lab')
+  const hasVenv = exists(join(lab, '.venv', 'Scripts', 'python.exe'))
+  const hasFp32Model = exists(join(lab, 'models', 'parakeet-greek-fp32', 'encoder-model.onnx.data'))
+  const hasFtModel = exists(join(lab, 'models', 'parakeet-greek-ft', 'encoder-model.onnx.data'))
   return [
     { id: 'workspace', required: true, ok: exists(location), label: 'Φάκελος εργασίας',
       fix: `Φτιάξε τον φάκελο ${location} ή όρισε τη μεταβλητή IRIS_HQ_WORKSPACE σε άλλον φάκελο.` },
@@ -20,8 +23,8 @@ export function setupItems(location: string, piOnPath: boolean, exists: (path: s
       fix: 'Εγκατέστησε το Node.js και μετά: npm install -g @earendil-works/pi-coding-agent' },
     { id: 'voice', required: false, ok: exists(join(voice, 'venv', 'Scripts', 'python.exe')) && exists(join(voice, 'iris_ipc_bridge.py')),
       label: 'Φωνή Ίρις (προαιρετική)', fix: `Χρειάζεται τη φωνή Ίρις με το Python περιβάλλον της (venv) στο ${voice}. Χωρίς αυτό το HQ δουλεύει κανονικά, χωρίς φωνή.` },
-    { id: 'voice-model', required: false, ok: exists(join(lab, '.venv', 'Scripts', 'python.exe')) && exists(join(lab, 'models', 'parakeet-greek-fp32', 'encoder-model.onnx.data')),
-      label: 'Γρήγορο ελληνικό μοντέλο φωνής (προαιρετικό)', fix: `Χρειάζεται το μοντέλο Parakeet στο ${join(lab, 'models', 'parakeet-greek-fp32')} και το περιβάλλον ${join(lab, '.venv')}.` },
+    { id: 'voice-model', required: false, ok: hasVenv && (hasFp32Model || hasFtModel),
+      label: 'Γρήγορο ελληνικό μοντέλο φωνής (προαιρετικό)', fix: `Χρειάζεται το μοντέλο Parakeet στο ${join(lab, 'models', 'parakeet-greek-fp32')} ή ${join(lab, 'models', 'parakeet-greek-ft')} και το περιβάλλον ${join(lab, '.venv')}.` },
   ]
 }
 

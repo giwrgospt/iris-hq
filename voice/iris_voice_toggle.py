@@ -110,6 +110,8 @@ _MUTEX_HANDLE = None
 _CUSTOM_CORRECTIONS_CACHE: Optional[dict[str, str]] = None
 _TTS_LOCK = threading.Lock()
 _TTS_STOP = threading.Event()
+_TTS_INTERRUPT_GENERATION = 0
+_TTS_INTERRUPT_LOCK = threading.Lock()
 _PIPER_AUDIO_CACHE = AudioCache()
 _EDGE_COOLDOWN_UNTIL: float = 0.0
 _EDGE_COOLDOWN_LOCK = threading.Lock()
@@ -1356,15 +1358,26 @@ def _run_powershell_hidden(ps_cmd: str, timeout: float | None = None) -> None:
     )
 
 
-def _play_media_file_sync(path: Path) -> None:
+def _play_media_file_sync(path: Path, start_generation: int = -1) -> None:
     from faster_whisper.audio import decode_audio
     audio = decode_audio(str(path), sampling_rate=24000)
     if not _TTS_STOP.is_set():
+        global _TTS_INTERRUPT_GENERATION
+        if start_generation >= 0 and _TTS_INTERRUPT_GENERATION != start_generation:
+            return  # interrupted
         sd.play(audio, samplerate=24000)
-        sd.wait()
+        # Poll for interrupt during playback
+        while sd.get_stream().active:
+            if start_generation >= 0 and _TTS_INTERRUPT_GENERATION != start_generation:
+                sd.stop()
+                return  # interrupted
+            time.sleep(0.05)
 
 
-def _speak_sapi_sync(text: str, cfg: Config) -> None:
+def _speak_sapi_sync(text: str, cfg: Config, start_generation: int = -1) -> None:
+    global _TTS_INTERRUPT_GENERATION
+    if start_generation >= 0 and _TTS_INTERRUPT_GENERATION != start_generation:
+        return  # interrupted
     safe_text = text.replace("'", "''").replace("\n", " ").strip()
     safe_voice = (cfg.tts_voice or "").replace("'", "''").strip()
     rate = max(-10, min(10, int(cfg.tts_rate)))
@@ -1386,8 +1399,10 @@ def _speak_sapi_sync(text: str, cfg: Config) -> None:
     _run_powershell_hidden(ps_cmd, timeout=120)
 
 
-def _speak_edge_sync(text: str, cfg: Config) -> None:
-    global _EDGE_COOLDOWN_UNTIL
+def _speak_edge_sync(text: str, cfg: Config, start_generation: int = -1) -> None:
+    global _EDGE_COOLDOWN_UNTIL, _TTS_INTERRUPT_GENERATION
+    if start_generation >= 0 and _TTS_INTERRUPT_GENERATION != start_generation:
+        return  # interrupted
     try:
         import asyncio
         import edge_tts  # type: ignore
@@ -1406,7 +1421,7 @@ def _speak_edge_sync(text: str, cfg: Config) -> None:
     cached = cache_dir / f"{key}.mp3"
     if cached.exists() and cached.stat().st_size > 0:
         os.utime(cached)  # keep recently used phrases when trimming
-        _play_media_file_sync(cached)
+        _play_media_file_sync(cached, start_generation)
         return
     # Check cooldown AFTER cache check so cached phrases still work during cooldown
     with _EDGE_COOLDOWN_LOCK:
@@ -1442,7 +1457,7 @@ def _speak_edge_sync(text: str, cfg: Config) -> None:
                 else:
                     raise
         os.replace(media_path, cached)
-        _play_media_file_sync(cached)
+        _play_media_file_sync(cached, start_generation)
         files = sorted(cache_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
         for old in files[:-400]:  # bounded cache (~400 phrases)
             old.unlink(missing_ok=True)
@@ -1482,9 +1497,10 @@ def _default_piper_config_path() -> Path:
     return APP_DIR / "models" / "piper" / "el_GR-rapunzelina-medium.onnx.json"
 
 
-def _speak_piper_sync(text: str, cfg: Config) -> None:
+def _speak_piper_sync(text: str, cfg: Config, start_generation: int = -1) -> None:
     """Speak locally; reuse recent successful synthesis without reloading Piper."""
-    if _TTS_STOP.is_set():
+    global _TTS_INTERRUPT_GENERATION
+    if _TTS_STOP.is_set() or (start_generation >= 0 and _TTS_INTERRUPT_GENERATION != start_generation):
         return
 
     model = Path(cfg.piper_model_path).expanduser() if cfg.piper_model_path else _default_piper_model_path()
@@ -1520,8 +1536,8 @@ def _speak_piper_sync(text: str, cfg: Config) -> None:
                 raise RuntimeError(f"Piper exited with {result.returncode}: {stderr}")
         else:
             media_path.write_bytes(cached)
-        _play_media_file_sync(media_path)
-        if cached is None and not _TTS_STOP.is_set():
+        _play_media_file_sync(media_path, start_generation)
+        if cached is None and not _TTS_STOP.is_set() and (start_generation < 0 or _TTS_INTERRUPT_GENERATION == start_generation):
             # Cache failure must not trigger fallback after successful playback.
             try:
                 if media_path.stat().st_size <= _PIPER_AUDIO_CACHE.max_bytes:
@@ -1547,18 +1563,21 @@ def speak(text: str, cfg: Config, on_finished: Optional[Callable[[], None]] = No
             on_finished()
         return
 
-    def _try_provider(name: str, clean_text: str) -> None:
+    def _try_provider(name: str, clean_text: str, start_generation: int) -> None:
         provider_name = (name or "sapi").strip().lower().replace("-", "_")
         if provider_name == "edge":
-            _speak_edge_sync(clean_text, cfg)
+            _speak_edge_sync(clean_text, cfg, start_generation)
         elif provider_name == "piper":
-            _speak_piper_sync(clean_text, cfg)
+            _speak_piper_sync(clean_text, cfg, start_generation)
         elif provider_name in {"sapi", "windows", "powershell"}:
-            _speak_sapi_sync(clean_text, cfg)
+            _speak_sapi_sync(clean_text, cfg, start_generation)
         else:
             raise RuntimeError(f"unknown TTS provider {name!r}")
 
     def _run() -> None:
+        global _TTS_INTERRUPT_GENERATION
+        # Capture the generation at the start of this speak request
+        start_generation = _TTS_INTERRUPT_GENERATION
         try:
             clean_text = text.strip()
             if not clean_text:
@@ -1569,11 +1588,11 @@ def speak(text: str, cfg: Config, on_finished: Optional[Callable[[], None]] = No
             if fallback and fallback not in providers and fallback not in {"none", "off", "disabled"}:
                 providers.append(fallback)
             for candidate in providers:
-                if _TTS_STOP.is_set():
+                if _TTS_STOP.is_set() or _TTS_INTERRUPT_GENERATION != start_generation:
                     return
                 try:
                     tried.append(candidate)
-                    _try_provider(candidate, clean_text)
+                    _try_provider(candidate, clean_text, start_generation)
                     if candidate != provider:
                         log(f"TTS succeeded with fallback provider {candidate!r}.")
                     return
@@ -2432,6 +2451,21 @@ class IrisVoiceBridge:
                 _failed("TTS startup failed")
                 _finished()
                 raise
+
+    def stop_speaking(self) -> None:
+        """Interrupt any ongoing TTS playback and clear pending speech."""
+        global _TTS_INTERRUPT_GENERATION
+        with _TTS_INTERRUPT_LOCK:
+            _TTS_INTERRUPT_GENERATION += 1
+        # Stop any currently playing audio
+        sd.stop()
+        # Clear the TTS state so Iris returns to listening
+        with self._tts_lock:
+            self._pending_tts = 0
+            self._tts_speaking.clear()
+        # Update UI to show we're back to listening
+        self.gui.thread_safe_stop_animation()
+        self._listening_status()
 
     def _parse_intent(self, text: str) -> Optional[tuple[str, str | Reminder]]:
         key = canonical_greek(text)

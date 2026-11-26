@@ -114,6 +114,7 @@ export function createVoiceManager(irisVoicePath: string, sendEvent: (event: Voi
     setConfig: (config: Partial<VoiceConfig>) => send({ type: 'set_config', payload: config }).then((cfg: VoiceConfig) => { state.config = cfg; return cfg }),
     injectText: (text: string) => send({ type: 'inject_text', payload: { text } }),
     speak: (text: string) => send({ type: 'speak', payload: { text } }),
+    stopSpeaking: () => send({ type: 'stop_speaking', payload: {} }),
     getStatus: () => send({ type: 'get_status', payload: {} }),
     listTimers: () => send({ type: 'timer_list', payload: {} }),
     cancelTimer: (id: number) => send({ type: 'timer_cancel', payload: { id } }),
