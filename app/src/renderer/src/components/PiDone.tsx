@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useRef} from 'react'
 import type {LogEvent} from '../../../contracts'
 
 export function playQuestChime(){
@@ -20,12 +20,19 @@ export function newIdle(events:LogEvent[],lastSeen:number):LogEvent|null{
  return newest
 }
 
-export default function PiDone({events,projectName}:{events:LogEvent[];projectName?:string}){
+export default function PiDone({events}:{events:LogEvent[]}){
  // Events load async: the first non-empty list is only the baseline (no chime on app start/reload).
- const lastSeen=useRef<number|null>(null),[show,setShow]=useState(false),[idle,setIdle]=useState<LogEvent|null>(null)
- useEffect(()=>{if(!events.length)return;if(lastSeen.current===null){lastSeen.current=newIdle(events,0)?Date.parse(newIdle(events,0)!.ts):0;return}const ev=newIdle(events,lastSeen.current);if(!ev)return;lastSeen.current=Date.parse(ev.ts);setIdle(ev);playQuestChime();if(!document.hasFocus())setShow(true)},[events])
- useEffect(()=>{if(!show)return;const t=setTimeout(()=>setShow(false),6000);return()=>clearTimeout(t)},[show,idle])
- if(!show||!idle)return null
- const reply=typeof idle.payload?.reply==='string'?idle.payload.reply:''
- return <div className="pi-done" role="status" aria-live="polite" onClick={()=>setShow(false)}><div className="pi-done-badge">✓</div><div><strong>Το Pi τελείωσε</strong>{projectName&&<span className="pi-done-project">{projectName}</span>}{reply&&<p className="pi-done-reply">{firstLine(reply)}</p>}</div></div>
+ const lastSeen=useRef<number|null>(null)
+ useEffect(()=>{
+  if(!events.length)return
+  if(lastSeen.current===null){
+   lastSeen.current=newIdle(events,0)?Date.parse(newIdle(events,0)!.ts):0
+   return
+  }
+  const ev=newIdle(events,lastSeen.current)
+  if(!ev)return
+  lastSeen.current=Date.parse(ev.ts)
+  playQuestChime()
+ },[events])
+ return null
 }

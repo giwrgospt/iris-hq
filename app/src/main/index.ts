@@ -1,4 +1,4 @@
-import {app,BrowserWindow,dialog,ipcMain,Menu,nativeImage,Notification,shell,Tray, type IpcMainInvokeEvent} from 'electron'
+import {app,BrowserWindow,dialog,ipcMain,Menu,nativeImage,shell,Tray, type IpcMainInvokeEvent} from 'electron'
 import {copyFile,mkdir,readFile,realpath,writeFile,unlink,stat} from 'node:fs/promises'
 import {createReadStream,createWriteStream,existsSync,readdirSync,readFileSync,watch} from 'node:fs'
 import {basename,dirname,join,resolve} from 'node:path'
@@ -15,6 +15,7 @@ import {createVoiceManager,type VoiceManager} from './voice'
 import {summarizeForSpeech} from './summary'
 import {findUpdate} from './update'
 import {checkSetup,resolveVoiceDir} from './setup'
+import {showToast} from './toast'
 import {spawn} from 'node:child_process'
 import {writeJson} from '../../../hooks/state-lib.mjs'
 import type {Decision,LogQuery,VoiceEvent} from '../contracts'
@@ -68,8 +69,8 @@ function confirmUpdate(version:string):Promise<boolean>{
   w.on('closed',()=>finish(false));w.once('ready-to-show',()=>w.show());void w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html))})
 }
 // ---- background mode: tray icon, taskbar jump list, one-time hint ---------------------------------
-function backgroundHint(){const flag=join(stateDir,'background-hint');if(existsSync(flag)||!Notification.isSupported())return
- void writeFile(flag,'shown').catch(()=>{});new Notification({title:card.appName,body:'Συνεχίζει στο παρασκήνιο. Για πλήρες κλείσιμο: δεξί κλικ στο εικονίδιο κάτω δεξιά → Έξοδος από το Iris HQ.'}).show()}
+function backgroundHint(){const flag=join(stateDir,'background-hint');if(existsSync(flag))return
+ void writeFile(flag,'shown').catch(()=>{});showToast({title:card.appName,line:'Συνεχίζει στο παρασκήνιο. Για πλήρες κλείσιμο: δεξί κλικ στο εικονίδιο κάτω δεξιά → Έξοδος από το Iris HQ.',onClick:showMain})}
 function trayMenu(){return Menu.buildFromTemplate([{label:'Άνοιγμα Iris HQ',click:showMain},
  ...(updateVersion?[{label:`⬆ Ενημέρωση σε ${updateVersion}`,click:()=>{showMain();windowSend('update:request',{})}}]:[]),
  {type:'separator'},{label:'Έξοδος από το Iris HQ',click:()=>{quitting=true;app.quit()}}])}
@@ -134,14 +135,12 @@ async function start(){
   return piStarting
  }
  const tty=createTerminals(terminalRoot,stateDir,data=>windowSend('terminal:output',data),()=>windowSend('state:changed',{kind:'events',project:null,file:'terminal-process'}),{TEMP:piTemp,TMP:piTemp,TMPDIR:piTemp});const actions=createActions(state,tty,location)
- const getAppIcon=()=>{const icon=process.platform==='win32'?(app.isPackaged?'':join(repo,'app','build','icon.ico')):app.isPackaged?join(support,'raw/icon.png'):join(repo,'raw/icon.png');return icon&&existsSync(icon)?icon:undefined}
- async function notifyNeeds(){const {activeProject}=await state.get();if(!activeProject)return;const board=await state.getProject(activeProject);if(!board)return;const total=Number(board.plan?.status==='awaiting-approval')+board.approvals.filter(a=>a.status==='pending').length+board.tasks.filter(t=>t.status==='blocked'||(t.status==='in-progress'&&Date.now()-Date.parse(t.since??'')>1200000)).length;const old=counts.get(activeProject)??0;counts.set(activeProject,total);if(total>old){announce(total===1?'Ένα θέμα χρειάζεται την έγκρισή σου.':`${total} θέματα χρειάζονται την έγκρισή σου.`);if(main&&!main.isFocused()&&Notification.isSupported()){const projects=(await state.get()).projects,projectName=projects.find(p=>p.slug===activeProject)?.name??card.appName;const bodyText=total===1?projectName+' — Ένα θέμα περιμένει':`${projectName} — ${total} θέματα περιμένουν`;const n=new Notification({title:'🔔 Χρειάζεται την έγκρισή σου',body:bodyText,icon:getAppIcon(),silent:true});n.on('click',()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()});n.show()}}}
- let idleNotification:Notification|null=null
+ async function notifyNeeds(){const {activeProject}=await state.get();if(!activeProject)return;const board=await state.getProject(activeProject);if(!board)return;const total=Number(board.plan?.status==='awaiting-approval')+board.approvals.filter(a=>a.status==='pending').length+board.tasks.filter(t=>t.status==='blocked'||(t.status==='in-progress'&&Date.now()-Date.parse(t.since??'')>1200000)).length;const old=counts.get(activeProject)??0;counts.set(activeProject,total);if(total>old){announce(total===1?'Ένα θέμα χρειάζεται την έγκρισή σου.':`${total} θέματα χρειάζονται την έγκρισή σου.`);if(main&&(!main.isFocused()||main.isMinimized())){const projects=(await state.get()).projects,projectName=projects.find(p=>p.slug===activeProject)?.name??card.appName;const bodyText=total===1?'Ένα θέμα περιμένει':`${total} θέματα περιμένουν`;showToast({title:'🔔 Χρειάζεται την έγκρισή σου',project:projectName,line:bodyText,onClick:()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()}})}}}
  async function noteIdle(){const latest=(await state.getRecentEvents(1))[0];if(!latest||latest.type!=='idle'||latest.ts===lastNotice)return;lastNotice=latest.ts
   // Voice conversation: Iris speaks a short AI summary of Pi's answer (IRIS_VOICE_SUMMARY=0 -> first sentences); a newer spoken question drops a stale summary.
   const raw=typeof latest.payload?.reply==='string'?latest.payload.reply:'',reply=raw&&speakable(raw,220);let voiceHandled=false
   if(voiceAsked&&Date.parse(latest.ts)>=voiceAsked-1000&&reply&&voice?.isReady()){voiceAsked=0;voiceHandled=true;void(summaryOn?summarizeForSpeech(raw):Promise.resolve(reply)).then(s=>{if(!voiceAsked&&voice?.isReady())return voice.speak(s)}).catch(()=>{})}
-  if(main&&!main.isFocused()&&!voiceHandled&&Notification.isSupported()){const projects=(await state.get()).projects,activeSlug=(await state.get()).activeProject,projectName=activeSlug?projects.find(p=>p.slug===activeSlug)?.name??card.appName:card.appName;const firstLine=raw.split(/\r?\n/).find(l=>l.trim())?raw.split(/\r?\n/).find(l=>l.trim())!.replace(/[*_`~#>\[\]]/g,'').trim():'';const bodyText=firstLine?(projectName+' — '+(firstLine.length>120?firstLine.slice(0,117)+'…':firstLine)):projectName;idleNotification=new Notification({title:'✓ Το Pi τελείωσε',body:bodyText,icon:getAppIcon(),silent:true});idleNotification.on('click',()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()});idleNotification.show()}}
+  if(main&&(!main.isFocused()||main.isMinimized())&&!voiceHandled){const projects=(await state.get()).projects,activeSlug=(await state.get()).activeProject,projectName=activeSlug?projects.find(p=>p.slug===activeSlug)?.name??card.appName:card.appName;const firstLine=raw.split(/\r?\n/).find(l=>l.trim())?raw.split(/\r?\n/).find(l=>l.trim())!.replace(/[*_`~#>\[\]]/g,'').trim():'';showToast({title:'✓ Το Pi τελείωσε',project:projectName,line:firstLine.length>120?firstLine.slice(0,117)+'…':firstLine,onClick:()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()}})}}
  handler('app:health',()=>({ok:true}));handler('app:checkSetup',()=>checkSetup(location,hqRoot));
  // Update button: only the installed app updates itself, from the workspace build folder.
  const releaseDir=join(location,'iris-hq','release')

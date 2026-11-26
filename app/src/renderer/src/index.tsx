@@ -49,7 +49,7 @@ function App(){const {board,projects,active,events,liveSession,error}=useMission
    </div>
    <Terminal onStatus={setStatus}/></div>
   </main></div>
-  {decision&&board&&<DecisionModal key={decision} board={board} kind={decision} close={()=>setDecision('')} notice={flash}/>}{notice&&<div className="toast" role="status">{notice}</div>}<PiDone events={events} projectName={board?.project.name}/><TimerWidget/>
+  {decision&&board&&<DecisionModal key={decision} board={board} kind={decision} close={()=>setDecision('')} notice={flash}/>}{notice&&<div className="toast" role="status">{notice}</div>}<PiDone events={events}/><TimerWidget/>
  </div>
 }
 createRoot(document.getElementById('root')!).render(<App/>);
