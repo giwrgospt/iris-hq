@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {LIVE_PROJECT,type AgentState,type Board,type LogEvent} from '../../../contracts'
 import card from '../card.generated.json'
 import {OFFICE_MAP,SPRITES} from '../officeAssets'
-import {EDGES,NODES,ROOM_REGIONS,ROOM_SEATS,WORK_HOME,roomKeys,shortest,type Point,type Room} from '../office-model'
+import {EDGES,NODES,ROOM_REGIONS,ROOM_SEATS,WORK_HOME,shortest,type Point,type Room} from '../office-model'
 import {IrisBadge} from '../components/IrisBadge'
 
 const lead=card.team[0].name
@@ -47,26 +47,26 @@ function Walker({name,room,seat,row,selected,now,leaving,visible,onSelect,work}:
  </div>
 }
 export default function Office({project,liveSession,events,sweep}:{project:Board|null;liveSession:boolean;events:LogEvent[];sweep:boolean}){
- const [demo,setDemo]=useState(false),[step,setStep]=useState(0),[overlay,setOverlay]=useState(false),[inspect,setInspect]=useState(''),[now,setNow]=useState(Date.now())
+ const [overlay,setOverlay]=useState(false),[inspect,setInspect]=useState(''),[now,setNow]=useState(Date.now())
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),800);return()=>clearInterval(timer)},[])
- useEffect(()=>{if(!demo)return;const timer=setInterval(()=>setStep(n=>n+1),6500);return()=>clearInterval(timer)},[demo])
+
  const groups=Object.values(project?.agents.agents??{});const finishTimes=groups.filter(a=>a.state==='completed').map(a=>Date.parse(a.since));const completed=finishTimes.filter(t=>now-t>=2400).join(',');const timeSlice=liveSession?Math.floor(now/25000):0
  const placements=useMemo(()=>{const reserved=new Set<string>();for(const p of Object.values(WORK_HOME))reserved.add(p.join(','));return card.team.map((m,i)=>{
   const real=project?.agents.agents[m.name];const since=Date.parse(real?.since??'');const finishing=real?.state==='completed'&&now-since>=0&&now-since<2400;const leaving=real?.state==='completed'&&now-since>=2400&&now-since<8500;
-  const room=demo?roomKeys[(step+(i*3))%roomKeys.length]:finishing?m.worksIn as Room:getRoom(m,project,real);
+  const room=finishing?m.worksIn as Room:getRoom(m,project,real);
   const workSeat=room===m.worksIn?WORK_HOME[m.name]:null;let destination=room??((i+timeSlice)%2?'pantry':'lounge');let seat=workSeat??ROOM_SEATS[destination]?.find(p=>!reserved.has(p.join(',')));
   if(!seat){for(const r of ['pantry','lounge','briefing','meeting'] as Room[]){seat=ROOM_SEATS[r]?.find(p=>!reserved.has(p.join(',')));if(seat){destination=r;break}}}
-  const actual=seat??WORK_HOME[m.name];reserved.add(actual.join(','));const task=project?.tasks.find(t=>t.owner===m.name&&t.status==='blocked');const alert=!demo&&m.name===lead&&project?.approvals.some(a=>a.status==='pending')?'amber':!demo&&task?'red':null;
+  const actual=seat??WORK_HOME[m.name];reserved.add(actual.join(','));const task=project?.tasks.find(t=>t.owner===m.name&&t.status==='blocked');const alert=m.name===lead&&project?.approvals.some(a=>a.status==='pending')?'amber':task?'red':null;
   const row=real?.state==='completed'&&!finishing?{...real,say:undefined}:real;
-  return {m,room:destination,seat:actual,row:demo?undefined:row,leaving,alert};
- })},[project,demo,step,completed,timeSlice]);
+  return {m,room:destination,seat:actual,row,leaving,alert};
+ })},[project,completed,timeSlice]);
  const member=card.team.find(m=>m.name===inspect), sprite=member?SPRITES[member.name]:undefined;
  return <section className="office-view">
-  <header className="screen-head"><div><p className="kicker">OPERATIONS FLOOR&nbsp; / &nbsp;01</p><h1>Office</h1></div><div className="grow"/><div className="agent-strip">{card.team.map(m=>{const last=events.find(e=>e.agent===m.name),st=project?.agents.agents[m.name]?.state??'idle',a=last?age(last.ts,now):null;return <button key={m.name} className={'agent-chip '+st} onClick={()=>setInspect(m.name)} title={last?`${memo(last)} · ${a}`:'Καμία δραστηριότητα'} style={{'--member':SPRITES[m.name]?.colour??'var(--accent)'} as React.CSSProperties}><img src={SPRITES[m.name]?.portrait} alt=""/><span><strong>{m.name}</strong><small>{last?`${a} · ${clip(last.type==='spawn'||last.type==='done'?String(last.payload.description??last.type):last.type.replaceAll('_',' '),22)}`:st}</small></span></button>})}</div><IrisBadge/>{import.meta.env.DEV||!window.location.protocol.startsWith('https')?<button aria-pressed={demo} className={demo?'danger':''} onClick={()=>{setStep(0);setDemo(!demo)}}>DEMO {demo?'ON':'OFF'}</button>:null}{(import.meta.env.DEV||new URLSearchParams(location.search).has('devtools'))&&<button aria-pressed={overlay} onClick={()=>setOverlay(!overlay)}>Coordinates</button>}</header>
-  {(!project||project.project.slug===LIVE_PROJECT)&&!demo&&<p className="banner">Live session: βλέπεις τη ζωντανή δραστηριότητα του Pi χωρίς project. Για ξεχωριστό board ανά project, πρόσθεσέ το στα Projects.</p>}{demo&&<p className="banner demo">DEMO · simulated routes only. No tasks or activity are written.</p>}
-  <div className="office-grid"><div className="map-wrap"><div className={'map '+((liveSession||demo)&&!sweep?'lit':'dim')} data-lights={(liveSession||demo)&&!sweep?'on':'off'}><img className="floor" src={OFFICE_MAP} alt="Top-down operations floor"/>
-   {roomKeys.map(r=>{const [x,y,w,h]=ROOM_REGIONS[r];return <div key={r} className="room-hit" title={card.rooms[r]} style={{left:`${x}%`,top:`${y}%`,width:`${w}%`,height:`${h}%`}}><span>{card.rooms[r]}</span></div>})}
-   {(liveSession||demo)&&placements.map(({m,room,seat,row,leaving,alert})=><div className={'actor '+(alert??'')} key={m.name}><Walker name={m.name} row={row} seat={seat} room={room} selected={inspect===m.name} now={now} visible={liveSession||demo} leaving={leaving} work={row?.state==='working'} onSelect={()=>setInspect(m.name)}/></div>)}
+  <header className="screen-head"><div><p className="kicker">OPERATIONS FLOOR&nbsp; / &nbsp;01</p><h1>Office</h1></div><div className="grow"/><div className="agent-strip">{card.team.map(m=>{const last=events.find(e=>e.agent===m.name),st=project?.agents.agents[m.name]?.state??'idle',a=last?age(last.ts,now):null;return <button key={m.name} className={'agent-chip '+st} onClick={()=>setInspect(m.name)} title={last?`${memo(last)} · ${a}`:'Καμία δραστηριότητα'} style={{'--member':SPRITES[m.name]?.colour??'var(--accent)'} as React.CSSProperties}><img src={SPRITES[m.name]?.portrait} alt=""/><span><strong>{m.name}</strong><small>{last?`${a} · ${clip(last.type==='spawn'||last.type==='done'?String(last.payload.description??last.type):last.type.replaceAll('_',' '),22)}`:st}</small></span></button>})}</div><IrisBadge/>{(import.meta.env.DEV||new URLSearchParams(location.search).has('devtools'))&&<button aria-pressed={overlay} onClick={()=>setOverlay(!overlay)}>Coordinates</button>}</header>
+  {(!project||project.project.slug===LIVE_PROJECT)&&<p className="banner">Live session: βλέπεις τη ζωντανή δραστηριότητα του Pi χωρίς project. Για ξεχωριστό board ανά project, πρόσθεσέ το στα Projects.</p>}
+  <div className="office-grid"><div className="map-wrap"><div className={'map '+(liveSession&&!sweep?'lit':'dim')} data-lights={liveSession&&!sweep?'on':'off'}><img className="floor" src={OFFICE_MAP} alt="Top-down operations floor"/>
+   {Object.keys(ROOM_REGIONS).map(r=>{const k=r as Room;const [x,y,w,h]=ROOM_REGIONS[k];return <div key={k} className="room-hit" title={card.rooms[k]} style={{left:`${x}%`,top:`${y}%`,width:`${w}%`,height:`${h}%`}}><span>{card.rooms[k]}</span></div>})}
+   {liveSession&&placements.map(({m,room,seat,row,leaving,alert})=><div className={'actor '+(alert??'')} key={m.name}><Walker name={m.name} row={row} seat={seat} room={room} selected={inspect===m.name} now={now} visible={liveSession} leaving={leaving} work={row?.state==='working'} onSelect={()=>setInspect(m.name)}/></div>)}
    {overlay&&<svg viewBox="0 0 100 100" preserveAspectRatio="none" className="map-overlay">{EDGES.map(([a,b])=><line key={a+b} x1={NODES[a][0]} y1={NODES[a][1]} x2={NODES[b][0]} y2={NODES[b][1]} stroke="#8ceede" strokeWidth=".22"/>)}{Object.entries(WORK_HOME).map(([n,[x,y]])=><g key={n}><circle cx={x} cy={y} r=".6" fill="#bb9bfc"/><text x={x+1} y={y} fill="white" fontSize="1.9">{n}</text></g>)}</svg>}
   </div></div></div>
   {member&&<div className="backdrop" onClick={()=>setInspect('')}><article role="dialog" aria-modal="true" aria-label={`Inspect ${member.name}`} className="dialog person-dialog" onClick={e=>e.stopPropagation()}>
