@@ -115,6 +115,28 @@ class DeviceListingTests(unittest.TestCase):
         self.assertIn("selector", result["devices"][0])
         self.assertIn("name", result["devices"][0])
 
+    @patch("iris_ipc_bridge.sd")
+    def test_list_devices_default_falls_back_to_mme(self, mock_sd):
+        """No Windows default capture device reported: MME's default mic is still marked default."""
+        hostapis = self._fake_hostapi_table()
+        hostapis[2] = {"name": "MME", "default_input_device": 5}
+        mock_sd.query_hostapis = Mock(side_effect=lambda idx=None: hostapis if idx is None else hostapis[idx])
+        query = self._mock_query_devices()
+        def no_default(device=None, kind=None):
+            if device is None and kind == "input":
+                raise Exception("Error querying device -1")
+            return query(device, kind)
+        mock_sd.query_devices = Mock(side_effect=no_default)
+
+        from iris_ipc_bridge import IPCBridge
+        bridge = Mock()
+        bridge.cfg = Mock()
+        bridge.cfg.input_device = None
+        devices = IPCBridge(bridge)._list_devices()
+
+        self.assertEqual(devices[0]["name"], "Line In (USB Audio)")
+        self.assertTrue(devices[0]["default"])
+
 
 class InputDeviceConfigTests(unittest.TestCase):
     """Test input_device config validation and application."""
@@ -193,6 +215,19 @@ class InputDeviceConfigTests(unittest.TestCase):
         
         self.assertIsNone(bridge.cfg.input_device)
         mock_save.assert_called_once_with(bridge.cfg, ["input_device"])
+
+
+class StdinClosedTests(unittest.TestCase):
+    def test_closed_stdin_shuts_the_bridge_down(self):
+        """Iris HQ gone (stdin EOF): the voice process closes instead of staying orphaned."""
+        import io
+        from iris_ipc_bridge import IPCBridge
+        bridge = Mock()
+        ipc = IPCBridge(bridge)
+        with patch("sys.stdin", io.StringIO("")):
+            ipc._read_loop()
+        self.assertFalse(ipc.running)
+        bridge.gui._post.assert_called_once_with(bridge.close)
 
 
 if __name__ == "__main__":

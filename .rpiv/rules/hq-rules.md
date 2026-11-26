@@ -13,7 +13,7 @@
 6. Μετά από αλλαγή: `npm test` και `npm run typecheck` στο `app/`. Για το iris-voice: `venv\Scripts\python.exe -m unittest`. Αν υπάρχουν αποτυχίες, πες ποιες υπήρχαν ήδη και ποιες είναι καινούργιες.
 
 ## Έκδοση / ενημέρωση
-7. Νέα έκδοση: αύξησε το `version` στο `app/package.json`, μετά `npm run build:app` στο `app/`. Ο installer μπαίνει στο `release/` και το κουμπί «Ενημέρωση» εμφανίζεται μόνο του.
+7. Νέα έκδοση: αύξησε το `version` στο `app/package.json`, μετά `npm run build:app` στο `app/`. Ο installer μπαίνει στο `release/` και το κουμπί «Ενημέρωση» εμφανίζεται μόνο του. Για συνηθισμένες αλλαγές αρκεί `npm run build:patch` (μόνο το μικρό πακέτο, χωρίς installer)· `build:app` όταν αλλάζει Electron ή node-pty, ή αν το πει ο χρήστης.
 8. Η εφαρμογή που τρέχει είναι μόνο η εγκατεστημένη (`%LOCALAPPDATA%\Programs\iris-hq-desktop`). Μην αφήνεις και μην ανοίγεις αντίγραφα στο `release\win-unpacked`.
 9. Το splash της ενημέρωσης τρέχει από την **ήδη εγκατεστημένη** έκδοση: αλλαγές στο `scripts/update-splash.ps1` φαίνονται από την επόμενη ενημέρωση και μετά.
 

@@ -143,7 +143,8 @@ async function start(){
   if(r.response!==0)return {ok:false,error:'cancelled'}
   // 1) "Κατεβάζω την ενημέρωση" with real progress: copy the update artifact (patch or installer) into the workspace update folder.
   const dir=updateDir();await mkdir(dir,{recursive:true})
-  const srcPath=u.patchPath??u.installerPath,dest=join(dir,basename(srcPath)),isPatch=!!u.patchPath
+  const srcPath=u.patchPath??u.installerPath;if(!srcPath)return {ok:false,error:'no_artifact'}
+  const dest=join(dir,basename(srcPath)),isPatch=!!u.patchPath
   main?.hide();openSplash(`Κατεβάζω την ενημέρωση ${u.version}…`,0)
   try{const total=(await stat(srcPath)).size,t0=Date.now();let done=0
    await new Promise<void>((ok,fail)=>{const rs=createReadStream(srcPath),ws=createWriteStream(dest);rs.on('data',c=>{done+=c.length;splashStatus(`Κατεβάζω την ενημέρωση ${u.version}…`,Math.round(done/total*100))});rs.on('error',fail);ws.on('error',fail);ws.on('finish',()=>ok());rs.pipe(ws)})

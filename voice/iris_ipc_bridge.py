@@ -94,8 +94,9 @@ class IPCBridge:
         """
         try:
             default_input = sd.query_devices(kind="input")["index"]
-        except Exception:
-            default_input = None
+        except Exception:  # no Windows default capture device reported: fall back to MME's default
+            default_input = next((a["default_input_device"] for a in sd.query_hostapis()
+                                  if a["name"] == "MME" and a.get("default_input_device", -1) >= 0), None)
         rows = []
         for idx, dev in enumerate(sd.query_devices()):
             if dev["max_input_channels"] <= 0 or dev["name"] in ("Microsoft Sound Mapper - Input", "Primary Sound Capture Driver"):
@@ -281,6 +282,11 @@ class IPCBridge:
                 self.stdin_queue.put(msg)
             except json.JSONDecodeError as e:
                 self._send("error", {"message": f"Invalid JSON: {e}"})
+        # stdin closed: Iris HQ is gone (crash or kill). Exit too, so no orphan keeps the mic
+        # and a restarted HQ does not end up with two voice processes.
+        if self.running:
+            self.running = False
+            self.bridge.gui._post(self.bridge.close)
 
     def _write_loop(self) -> None:
         """Process messages from queue."""

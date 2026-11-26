@@ -163,6 +163,126 @@ describe('findUpdate (patch mode)', () => {
     expect(result?.patchPath).toBeUndefined()
     expect(result?.installerPath).toBe(join(releaseDir, 'Iris HQ-0.3.0-x64.exe'))
   })
+
+  it('returns patch-only update when no installer exists but patch is valid', async () => {
+    await writeFile(join(unpackedDir, 'test.txt'), 'content')
+    const hash = await hashUnpacked(unpackedDir)
+
+    // Patch pair only, no installer
+    await writeFile(join(releaseDir, 'Iris HQ-0.2.0-patch.zip'), 'fake patch')
+    const manifest = {
+      version: '0.2.0',
+      electron: '28.0.0',
+      unpackedHash: hash,
+      sha256: 'abc123',
+      size: 1024
+    }
+    await writeFile(join(releaseDir, 'Iris HQ-0.2.0-patch.json'), JSON.stringify(manifest))
+
+    const result = await findUpdate(releaseDir, '0.1.0', resourcesDir, '28.0.0')
+    expect(result).not.toBeNull()
+    expect(result?.version).toBe('0.2.0')
+    expect(result?.patchPath).toBe(join(releaseDir, 'Iris HQ-0.2.0-patch.zip'))
+    expect(result?.installerPath).toBeUndefined()
+  })
+
+  it('returns null when patch-only exists but electron version differs', async () => {
+    await writeFile(join(unpackedDir, 'test.txt'), 'content')
+    const hash = await hashUnpacked(unpackedDir)
+
+    // Patch pair only, no installer
+    await writeFile(join(releaseDir, 'Iris HQ-0.2.0-patch.zip'), 'fake patch')
+    const manifest = {
+      version: '0.2.0',
+      electron: '28.0.0',
+      unpackedHash: hash,
+      sha256: 'abc123',
+      size: 1024
+    }
+    await writeFile(join(releaseDir, 'Iris HQ-0.2.0-patch.json'), JSON.stringify(manifest))
+
+    const result = await findUpdate(releaseDir, '0.1.0', resourcesDir, '29.0.0')
+    expect(result).toBeNull()
+  })
+
+  it('skips invalid patch-only and falls back to older installer', async () => {
+    await writeFile(join(unpackedDir, 'test.txt'), 'content')
+    const hash = await hashUnpacked(unpackedDir)
+
+    // Newer patch-only with wrong electron version
+    await writeFile(join(releaseDir, 'Iris HQ-0.3.0-patch.zip'), 'fake patch')
+    const manifest030 = {
+      version: '0.3.0',
+      electron: '29.0.0', // Different from running electron
+      unpackedHash: hash,
+      sha256: 'abc123',
+      size: 1024
+    }
+    await writeFile(join(releaseDir, 'Iris HQ-0.3.0-patch.json'), JSON.stringify(manifest030))
+
+    // Older installer
+    await writeFile(join(releaseDir, 'Iris HQ-0.2.0-x64.exe'), 'fake installer')
+
+    const result = await findUpdate(releaseDir, '0.1.0', resourcesDir, '28.0.0')
+    expect(result).not.toBeNull()
+    expect(result?.version).toBe('0.2.0')
+    expect(result?.patchPath).toBeUndefined()
+    expect(result?.installerPath).toBe(join(releaseDir, 'Iris HQ-0.2.0-x64.exe'))
+  })
+
+  it('prefers newer valid patch-only over older installer', async () => {
+    await writeFile(join(unpackedDir, 'test.txt'), 'content')
+    const hash = await hashUnpacked(unpackedDir)
+
+    // Newer patch-only with valid manifest
+    await writeFile(join(releaseDir, 'Iris HQ-0.3.0-patch.zip'), 'fake patch')
+    const manifest030 = {
+      version: '0.3.0',
+      electron: '28.0.0',
+      unpackedHash: hash,
+      sha256: 'abc123',
+      size: 1024
+    }
+    await writeFile(join(releaseDir, 'Iris HQ-0.3.0-patch.json'), JSON.stringify(manifest030))
+
+    // Older installer
+    await writeFile(join(releaseDir, 'Iris HQ-0.2.0-x64.exe'), 'fake installer')
+
+    const result = await findUpdate(releaseDir, '0.1.0', resourcesDir, '28.0.0')
+    expect(result).not.toBeNull()
+    expect(result?.version).toBe('0.3.0')
+    expect(result?.patchPath).toBe(join(releaseDir, 'Iris HQ-0.3.0-patch.zip'))
+    expect(result?.installerPath).toBeUndefined()
+  })
+
+  it('returns null when patch pair version is not newer than current', async () => {
+    await writeFile(join(unpackedDir, 'test.txt'), 'content')
+    const hash = await hashUnpacked(unpackedDir)
+
+    await writeFile(join(releaseDir, 'Iris HQ-0.2.0-patch.zip'), 'fake patch')
+    const manifest = {
+      version: '0.2.0',
+      electron: '28.0.0',
+      unpackedHash: hash,
+      sha256: 'abc123',
+      size: 1024
+    }
+    await writeFile(join(releaseDir, 'Iris HQ-0.2.0-patch.json'), JSON.stringify(manifest))
+
+    const result = await findUpdate(releaseDir, '0.2.0', resourcesDir, '28.0.0')
+    expect(result).toBeNull()
+  })
+
+  it('returns null when only .zip without .json exists (not a candidate)', async () => {
+    await writeFile(join(unpackedDir, 'test.txt'), 'content')
+
+    // Only zip without manifest
+    await writeFile(join(releaseDir, 'Iris HQ-0.2.0-patch.zip'), 'fake patch')
+    // No JSON manifest
+
+    const result = await findUpdate(releaseDir, '0.1.0', resourcesDir, '28.0.0')
+    expect(result).toBeNull()
+  })
 })
 
 describe('hashUnpacked', () => {

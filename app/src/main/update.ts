@@ -1,5 +1,5 @@
 // Local "Update" button: the installed app looks in the workspace build folder (iris-hq/release) for an
-// installer with a newer version and, on request, runs it silently and restarts. No server, no download.
+// installer or patch with a newer version and, on request, applies it and restarts. No server, no download.
 import { readdir, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
@@ -66,32 +66,66 @@ export async function findUpdate(
   electronVersion?: string
 ) {
   const files = await readdir(releaseDir).catch(() => [] as string[])
-  const pick = pickUpdate(files, current)
-  if (!pick) return null
-
-  const result: { version: string; installerPath: string; patchPath?: string } = {
-    version: pick.version,
-    installerPath: join(releaseDir, pick.file)
+  
+  // Collect all candidate versions from installers and patch pairs
+  const versions = new Set<string>()
+  for (const f of files) {
+    const m = INSTALLER.exec(f)
+    if (m) versions.add(`${m[1]}.${m[2]}.${m[3]}`)
   }
-
-  // Check if patch is available and usable
-  const patchZipName = `Iris HQ-${pick.version}-patch.zip`
-  const patchJsonName = `Iris HQ-${pick.version}-patch.json`
-  if (files.includes(patchZipName) && files.includes(patchJsonName) && resourcesPath && electronVersion) {
-    try {
-      const manifestPath = join(releaseDir, patchJsonName)
-      const manifest: PatchManifest = JSON.parse(await readFile(manifestPath, 'utf8'))
-      if (manifest.electron === electronVersion) {
-        const unpackedDir = join(resourcesPath, 'app.asar.unpacked')
-        const currentHash = await hashUnpacked(unpackedDir)
-        if (currentHash && currentHash === manifest.unpackedHash) {
-          result.patchPath = join(releaseDir, patchZipName)
+  for (const f of files) {
+    const m = /^Iris HQ-(\d+)\.(\d+)\.(\d+)-patch\.(?:zip|json)$/.exec(f)
+    if (m) versions.add(`${m[1]}.${m[2]}.${m[3]}`)
+  }
+  
+  // Filter to versions > current, sort newest to oldest
+  const candidates = Array.from(versions)
+    .filter(v => compareVersions(v, current) > 0)
+    .sort((a, b) => compareVersions(b, a))
+  
+  if (candidates.length === 0) return null
+  
+  // Hash unpacked dir at most once
+  let currentHash: string | undefined
+  if (resourcesPath && electronVersion) {
+    const unpackedDir = join(resourcesPath, 'app.asar.unpacked')
+    currentHash = await hashUnpacked(unpackedDir)
+  }
+  
+  // Walk candidates newest to oldest, return first installable
+  for (const version of candidates) {
+    const installerName = `Iris HQ-${version}-x64.exe`
+    const patchZipName = `Iris HQ-${version}-patch.zip`
+    const patchJsonName = `Iris HQ-${version}-patch.json`
+    
+    const hasInstaller = files.includes(installerName)
+    const hasPatchPair = files.includes(patchZipName) && files.includes(patchJsonName)
+    
+    if (!hasInstaller && !hasPatchPair) continue
+    
+    // Try patch first if available and validatable
+    let patchPath: string | undefined
+    if (hasPatchPair && currentHash && electronVersion) {
+      try {
+        const manifestPath = join(releaseDir, patchJsonName)
+        const manifest: PatchManifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+        if (manifest.electron === electronVersion && currentHash === manifest.unpackedHash) {
+          patchPath = join(releaseDir, patchZipName)
         }
+      } catch {
+        // Patch validation failed
       }
-    } catch {
-      // Patch validation failed, fall back to installer
+    }
+    
+    // Return if patch is valid or installer exists
+    if (patchPath || hasInstaller) {
+      return {
+        version,
+        installerPath: hasInstaller ? join(releaseDir, installerName) : undefined,
+        patchPath
+      }
     }
   }
-
-  return result
+  
+  return null
 }

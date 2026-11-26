@@ -28,7 +28,7 @@ $W = 300; $H = 340
 
 $form = New-Object Windows.Forms.Form
 $form.FormBorderStyle = 'None'; $form.StartPosition = 'CenterScreen'; $form.Size = New-Object Drawing.Size($W, $H)
-$form.BackColor = $bg; $form.TopMost = $true; $form.Text = 'Iris HQ'; $form.ShowInTaskbar = $true
+$form.BackColor = $bg; $form.TopMost = $false; $form.Text = 'Iris HQ'; $form.ShowInTaskbar = $true
 $path = New-Object Drawing.Drawing2D.GraphicsPath; $r = 28
 $path.AddArc(0, 0, $r, $r, 180, 90); $path.AddArc($W - $r, 0, $r, $r, 270, 90)
 $path.AddArc($W - $r, $H - $r, $r, $r, 0, 90); $path.AddArc(0, $H - $r, $r, $r, 90, 90); $path.CloseFigure()
