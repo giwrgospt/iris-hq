@@ -5,6 +5,7 @@ vendor/
 tts-cache/
 __pycache__/
 *.log
+*.log.[0-9]
 *.lock
 mic_mute_until.txt
 greek_corrections.json

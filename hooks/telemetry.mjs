@@ -63,8 +63,8 @@ export async function receive(kind,input,{overrideDir,cardOverride}={}){
     },{agents:{}});
    }
    if(kind==='idle'||kind==='session_start'){
-    const parsed=kind==='idle'?directives(p.lastAssistantText):[];let items=await readJson(approvals,[]);if(!Array.isArray(items))items=items.approvals??[];
-    const requested=parsed.filter(x=>x.title);if(requested.length)items=await lockedUpdateJson(approvals,old=>{const a=Array.isArray(old)?old:old.approvals??[];const next=[...a];for(const d of requested){const id='A-'+createHash('md5').update(d.title+day).digest('hex').slice(0,8);if(!next.some(x=>x.id===id))next.push({id,...d,ts,status:'pending'})}return next.length!==a.length?next:undefined},[]);
+    const parsed=kind==='idle'?directives(p.lastAssistantText):[];let items=await readJson(approvals,[]);if(!Array.isArray(items))items=items.approvals??[];const plan=await readJson(join(base,'plan.json'),null);
+    const requested=parsed.filter(x=>x.title);if(requested.length)items=await lockedUpdateJson(approvals,old=>{const a=Array.isArray(old)?old:old.approvals??[];const next=[...a];for(const d of requested){const id='A-'+createHash('md5').update(d.title+day).digest('hex').slice(0,8);if(plan?.status==='awaiting-approval'&&plan.title?.trim().toLowerCase()===d.title.trim().toLowerCase())continue;if(!next.some(x=>x.id===id))next.push({id,...d,ts,status:'pending'})}return next.length!==a.length?next:undefined},[]);
     await lockedUpdateJson(agents,old=>{let changed=false;const all={...old.agents};for(const [name,a] of Object.entries(all)){if(!teams.has(name))continue;const update={...a};let why='';
      if(a.state==='working'&&now-Date.parse(a.heartbeat??a.since)>3600000&&!queue.some(q=>q.agent===name&&q.project===project)){update.state='completed';why='Stale working state reconciled'}
      if((a.intendedRoom==='approval'&&!items.some(x=>x.status==='pending'))||(a.intendedRoom&&now-Date.parse(a.pinTs??a.since)>7200000)){delete update.intendedRoom;delete update.voice;delete update.pinTs;why=why?`${why}; room pin released`:'Room pin released'}

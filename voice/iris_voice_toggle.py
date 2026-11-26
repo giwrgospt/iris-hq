@@ -113,6 +113,7 @@ _TTS_STOP = threading.Event()
 _PIPER_AUDIO_CACHE = AudioCache()
 _EDGE_COOLDOWN_UNTIL: float = 0.0
 _EDGE_COOLDOWN_LOCK = threading.Lock()
+_LOG_ROTATION_LOCK = threading.Lock()
 
 DEFAULT_AI_SYSTEM_PROMPT = """You are Iris, a voice assistant running on Windows. The user speaks Greek.
 You receive transcribed voice input and must decide what to do.
@@ -333,6 +334,20 @@ def request_external_mic_mute(seconds: float) -> None:
         pass
 
 
+def _rotate_log_if_needed() -> None:
+    """Rotate iris_voice.log when > 2 MB: .log -> .1 -> .2 -> .3 (oldest dropped). Never raises."""
+    with _LOG_ROTATION_LOCK:
+        try:
+            if LOG_PATH.exists() and LOG_PATH.stat().st_size > 2 * 1024 * 1024:
+                (LOG_PATH.parent / f"{LOG_PATH.name}.3").unlink(missing_ok=True)
+                for i in (2, 1, 0):
+                    old = LOG_PATH.parent / f"{LOG_PATH.name}.{i}" if i else LOG_PATH
+                    if old.exists():
+                        os.replace(old, LOG_PATH.parent / f"{LOG_PATH.name}.{i + 1}")
+        except Exception:
+            pass  # rotation failure must not block logging
+
+
 def log(message: str) -> None:
     timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
     message = re.sub(r"(?i)((?:api[_-]?key|token|secret|Ocp-Apim-Subscription-Key|Sec-MS-GEC)=)[^&\s]+", r"\1[redacted]", str(message))
@@ -344,6 +359,7 @@ def log(message: str) -> None:
         pass
     try:
         APP_DIR.mkdir(parents=True, exist_ok=True)
+        _rotate_log_if_needed()
         with LOG_PATH.open("a", encoding="utf-8") as f:
             f.write(line + "\n")
     except Exception:
@@ -1395,7 +1411,7 @@ def _speak_edge_sync(text: str, cfg: Config) -> None:
     # Check cooldown AFTER cache check so cached phrases still work during cooldown
     with _EDGE_COOLDOWN_LOCK:
         if time.monotonic() < _EDGE_COOLDOWN_UNTIL:
-            raise RuntimeError("edge-tts cooling down after 429")
+            raise RuntimeError("edge-tts cooling down after failure")
     media_path = cache_dir / f"{key}.tmp-{uuid.uuid4().hex}.mp3"
 
     async def _save() -> None:
@@ -1435,6 +1451,17 @@ def _speak_edge_sync(text: str, cfg: Config) -> None:
             with _EDGE_COOLDOWN_LOCK:
                 _EDGE_COOLDOWN_UNTIL = time.monotonic() + 600.0
             log("Edge TTS rate-limited (429); using fallback for 10 min.")
+        else:
+            # Set 5-minute cooldown on no-audio / timeout failures
+            is_transient = (
+                "NoAudioReceived" in type(exc).__name__
+                or "no audio" in str(exc).lower()
+                or isinstance(exc, asyncio.TimeoutError)
+            )
+            if is_transient:
+                with _EDGE_COOLDOWN_LOCK:
+                    _EDGE_COOLDOWN_UNTIL = time.monotonic() + 300.0
+                log("Edge TTS: no audio; using fallback for 5 min.")
         raise
     finally:
         try:

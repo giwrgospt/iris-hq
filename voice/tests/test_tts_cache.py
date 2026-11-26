@@ -110,7 +110,6 @@ class EdgeTTS429Tests(unittest.TestCase):
                 iris._speak_edge_sync("another phrase", self.cfg)
             
             self.assertIn("cooling down", str(ctx.exception))
-            self.assertIn("429", str(ctx.exception))
 
     @patch.object(iris, 'APP_DIR')
     @patch.object(iris, '_play_media_file_sync')
@@ -235,10 +234,16 @@ class EdgeTTS429Tests(unittest.TestCase):
             # Verify sleep was called once (before retry)
             mock_sleep.assert_called_once_with(1.0)
             
-            # Verify cooldown was NOT set (not a 429 error)
+            # Verify cooldown WAS set (5-minute cooldown on no-audio failure)
             with iris._EDGE_COOLDOWN_LOCK:
-                self.assertEqual(iris._EDGE_COOLDOWN_UNTIL, 0.0)
+                # Cooldown should be set to ~300 seconds from now
+                remaining = iris._EDGE_COOLDOWN_UNTIL - time.monotonic()
+                self.assertGreater(remaining, 290.0)
+                self.assertLess(remaining, 310.0)
         finally:
+            # Reset cooldown for other tests
+            with iris._EDGE_COOLDOWN_LOCK:
+                iris._EDGE_COOLDOWN_UNTIL = 0.0
             # Restore original module
             if orig_edge is None:
                 sys.modules.pop('edge_tts', None)
@@ -397,7 +402,7 @@ class EdgeTTS429Tests(unittest.TestCase):
         )
         
         # Make edge raise cooldown error
-        mock_edge.side_effect = RuntimeError("edge-tts cooling down after 429")
+        mock_edge.side_effect = RuntimeError("edge-tts cooling down after failure")
         
         # Call speak() synchronously (wait for thread)
         import threading

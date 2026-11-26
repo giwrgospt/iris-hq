@@ -40,6 +40,7 @@ def ipc_log(message: str) -> None:
         pass
     try:
         iris_voice_toggle.APP_DIR.mkdir(parents=True, exist_ok=True)
+        iris_voice_toggle._rotate_log_if_needed()
         with iris_voice_toggle.LOG_PATH.open("a", encoding="utf-8") as f:
             f.write(line + "\n")
     except Exception:

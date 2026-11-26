@@ -19,7 +19,7 @@ import {spawn} from 'node:child_process'
 import {writeJson} from '../../../hooks/state-lib.mjs'
 import type {Decision,LogQuery,VoiceEvent} from '../contracts'
 
-const here=dirname(fileURLToPath(import.meta.url)), repo=resolve(here,'../../..'), workRoot=dirname(repo)
+const here=dirname(fileURLToPath(import.meta.url)),repo=resolve(here,'../../..'),workRoot=dirname(repo)
 const support=app.isPackaged?join(process.resourcesPath,'hq'):repo
 const location=process.env.IRIS_HQ_WORKSPACE ? resolve(process.env.IRIS_HQ_WORKSPACE) : app.isPackaged?join(homedir(),'ai-workspace'):workRoot
 // HQ repo root: the source checkout in dev; the workspace's iris-hq folder for the installed app.
@@ -135,10 +135,12 @@ async function start(){
  }
  const tty=createTerminals(terminalRoot,stateDir,data=>windowSend('terminal:output',data),()=>windowSend('state:changed',{kind:'events',project:null,file:'terminal-process'}),{TEMP:piTemp,TMP:piTemp,TMPDIR:piTemp});const actions=createActions(state,tty,location)
  async function notifyNeeds(){const {activeProject}=await state.get();if(!activeProject)return;const board=await state.getProject(activeProject);if(!board)return;const total=Number(board.plan?.status==='awaiting-approval')+board.approvals.filter(a=>a.status==='pending').length+board.tasks.filter(t=>t.status==='blocked'||(t.status==='in-progress'&&Date.now()-Date.parse(t.since??'')>1200000)).length;const old=counts.get(activeProject)??0;counts.set(activeProject,total);if(total>old){announce(total===1?'Ένα θέμα χρειάζεται την έγκρισή σου.':`${total} θέματα χρειάζονται την έγκρισή σου.`);if(main&&!main.isFocused()&&Notification.isSupported())new Notification({title:card.appName,body:`${total} item(s) need your attention.`}).show()}}
+ let idleNotification:Notification|null=null
  async function noteIdle(){const latest=(await state.getRecentEvents(1))[0];if(!latest||latest.type!=='idle'||latest.ts===lastNotice)return;lastNotice=latest.ts
   // Voice conversation: Iris speaks a short AI summary of Pi's answer (IRIS_VOICE_SUMMARY=0 -> first sentences); a newer spoken question drops a stale summary.
-  const raw=typeof latest.payload?.reply==='string'?latest.payload.reply:'',reply=raw&&speakable(raw,220)
-  if(voiceAsked&&Date.parse(latest.ts)>=voiceAsked-1000&&reply&&voice?.isReady()){voiceAsked=0;void(summaryOn?summarizeForSpeech(raw):Promise.resolve(reply)).then(s=>{if(!voiceAsked&&voice?.isReady())return voice.speak(s)}).catch(()=>{})}else announce('Το Pi τελείωσε και σε περιμένει.');if(main&&!main.isFocused()&&Notification.isSupported())new Notification({title:card.appName,body:'Pi is ready for input.'}).show()}
+  const raw=typeof latest.payload?.reply==='string'?latest.payload.reply:'',reply=raw&&speakable(raw,220);let voiceHandled=false
+  if(voiceAsked&&Date.parse(latest.ts)>=voiceAsked-1000&&reply&&voice?.isReady()){voiceAsked=0;voiceHandled=true;void(summaryOn?summarizeForSpeech(raw):Promise.resolve(reply)).then(s=>{if(!voiceAsked&&voice?.isReady())return voice.speak(s)}).catch(()=>{})}
+  if(main&&!main.isFocused()&&!voiceHandled&&Notification.isSupported()){const icon=process.platform==='win32'?(app.isPackaged?'':join(repo,'app','build','icon.ico')):app.isPackaged?join(support,'raw/icon.png'):join(repo,'raw/icon.png');const projects=(await state.get()).projects,activeSlug=(await state.get()).activeProject,projectName=activeSlug?projects.find(p=>p.slug===activeSlug)?.name??card.appName:card.appName;const firstLine=raw.split(/\r?\n/).find(l=>l.trim())?raw.split(/\r?\n/).find(l=>l.trim())!.replace(/[*_`~#>\[\]]/g,'').trim():'';const bodyText=firstLine?(projectName+' — '+(firstLine.length>120?firstLine.slice(0,117)+'…':firstLine)):projectName;idleNotification=new Notification({title:'✓ Το Pi τελείωσε',body:bodyText,icon:icon&&existsSync(icon)?icon:undefined,silent:true});idleNotification.on('click',()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()});idleNotification.show()}}
  handler('app:health',()=>({ok:true}));handler('app:checkSetup',()=>checkSetup(location,hqRoot));
  // Update button: only the installed app updates itself, from the workspace build folder.
  const releaseDir=join(location,'iris-hq','release')
