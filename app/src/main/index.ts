@@ -1,6 +1,6 @@
 import {app,BrowserWindow,dialog,ipcMain,Menu,nativeImage,Notification,shell,Tray, type IpcMainInvokeEvent} from 'electron'
 import {copyFile,mkdir,readFile,realpath,writeFile,unlink,stat} from 'node:fs/promises'
-import {createReadStream,createWriteStream,existsSync,readdirSync,watch} from 'node:fs'
+import {createReadStream,createWriteStream,existsSync,readdirSync,readFileSync,watch} from 'node:fs'
 import {basename,dirname,join,resolve} from 'node:path'
 import {homedir} from 'node:os'
 import {createConnection} from 'node:net'
@@ -51,11 +51,21 @@ function splashStatus(text:string,percent:number|null=null){splashState={text,pe
 function openSplash(text:string,percent:number|null=null){
  splashState={text,percent};if(splash&&!splash.isDestroyed()){splashStatus(text,percent);return}
  const icon=process.platform==='win32'&&!app.isPackaged?join(repo,'app','build','icon.ico'):''
- const s=new BrowserWindow({width:300,height:340,frame:false,resizable:false,maximizable:false,fullscreenable:false,show:false,center:true,alwaysOnTop:true,backgroundColor:'#0d0d12',title:card.appName,icon:icon&&existsSync(icon)?icon:undefined,
+ const s=new BrowserWindow({width:300,height:340,frame:false,resizable:false,maximizable:false,fullscreenable:false,show:false,center:true,backgroundColor:'#0d0d12',title:card.appName,icon:icon&&existsSync(icon)?icon:undefined,
   webPreferences:{preload:join(here,'../preload/index.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}})
  splash=s;s.webContents.on('did-finish-load',()=>{if(!s.isDestroyed())s.webContents.send('splash:status',splashState)});s.once('ready-to-show',()=>s.show());s.on('closed',()=>{if(splash===s)splash=null})
  s.webContents.on('will-navigate',e=>e.preventDefault());s.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  const url=process.env.ELECTRON_RENDERER_URL;if(!app.isPackaged&&url)void s.loadURL(new URL('splash.html',url).href);else void s.loadFile(join(here,'../renderer','splash.html'))
+}
+function confirmUpdate(version:string):Promise<boolean>{
+ let logo='<div class="logo">I</div>';try{logo=`<img class="logo" style="width:96px;height:96px;border-radius:14px;image-rendering:pixelated;background:none" src="data:image/png;base64,${readFileSync(join(here,'../renderer','logo.png')).toString('base64')}" alt="">`}catch{/* letter fallback */}
+ return new Promise<boolean>(resolve=>{const esc=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0d12;color:rgb(230,222,237);display:flex;align-items:center;justify-content:center;height:100vh;padding:24px}.box{text-align:center;max-width:320px}.logo{width:48px;height:48px;margin:0 auto 20px;border-radius:12px;background:linear-gradient(135deg,#8b5cf6,#6366f1);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#fff}h1{font-size:18px;font-weight:600;margin-bottom:12px}p{font-size:14px;color:rgb(161,149,176);line-height:1.5;margin-bottom:28px}.btns{display:flex;gap:12px;flex-direction:column}button{font-family:inherit;font-size:14px;padding:10px 20px;border-radius:8px;border:1px solid;cursor:pointer;font-weight:500;transition:all .15s}button:focus{outline:2px solid #8b5cf6;outline-offset:2px}.primary{background:#8b5cf6;border-color:#8b5cf6;color:#fff}.primary:hover{background:#7c3aed}.secondary{background:transparent;border-color:rgb(48,40,59);color:rgb(230,222,237)}.secondary:hover{background:rgba(139,92,246,.1)}</style></head><body><div class="box">${logo}<h1>Ενημέρωση σε ${esc(version)};</h1><p>Η εφαρμογή θα κλείσει, θα εγκατασταθεί η νέα έκδοση και θα ανοίξει ξανά. Οι ρυθμίσεις και τα projects σου μένουν.</p><div class="btns"><button class="primary" onclick="document.title='iris:ok'">Ενημέρωση</button><button class="secondary" onclick="document.title='iris:cancel'">Άκυρο</button></div></div><script>document.addEventListener('keydown',e=>{if(e.key==='Enter')document.title='iris:ok';else if(e.key==='Escape')document.title='iris:cancel'})</script></body></html>`
+  const w=new BrowserWindow({width:360,height:450,frame:false,resizable:false,maximizable:false,fullscreenable:false,show:false,center:true,modal:!!main,parent:main??undefined,backgroundColor:'#0d0d12',title:card.appName,
+   webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}})
+  let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;if(!w.isDestroyed())w.close();resolve(ok)}
+  w.webContents.on('page-title-updated',(e,title)=>{e.preventDefault();if(title==='iris:ok')finish(true);else if(title==='iris:cancel')finish(false)})
+  w.on('closed',()=>finish(false));w.once('ready-to-show',()=>w.show());void w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html))})
 }
 // ---- background mode: tray icon, taskbar jump list, one-time hint ---------------------------------
 function backgroundHint(){const flag=join(stateDir,'background-hint');if(existsSync(flag)||!Notification.isSupported())return
@@ -139,8 +149,7 @@ async function start(){
  void announceUpdate()
  handler('app:checkUpdate',async()=>({current:app.getVersion(),available:app.isPackaged?(await findUpdate(releaseDir,app.getVersion(),process.resourcesPath,process.versions.electron))?.version??null:null}))
  handler('app:installUpdate',async()=>{if(!app.isPackaged)return {ok:false,error:'not_installed'};const u=await findUpdate(releaseDir,app.getVersion(),process.resourcesPath,process.versions.electron);if(!u)return {ok:false,error:'no_update'}
-  const r=await dialog.showMessageBox(main!,{type:'question',buttons:['Ενημέρωση','Άκυρο'],defaultId:0,cancelId:1,title:card.appName,message:`Ενημέρωση σε ${u.version};`,detail:'Η εφαρμογή θα κλείσει, θα εγκατασταθεί η νέα έκδοση και θα ανοίξει ξανά. Οι ρυθμίσεις και τα projects σου μένουν.'})
-  if(r.response!==0)return {ok:false,error:'cancelled'}
+  if(!await confirmUpdate(u.version))return {ok:false,error:'cancelled'}
   // 1) "Κατεβάζω την ενημέρωση" with real progress: copy the update artifact (patch or installer) into the workspace update folder.
   const dir=updateDir();await mkdir(dir,{recursive:true})
   const srcPath=u.patchPath??u.installerPath;if(!srcPath)return {ok:false,error:'no_artifact'}

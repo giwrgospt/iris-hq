@@ -1,6 +1,18 @@
 import { useState, useEffect } from 'react'
 import { useVoice } from '../hooks/useVoice'
-import type { VoiceTranscript, VoiceIntent, VoiceConfig, VoiceDevice } from '../../../contracts'
+import type { VoiceTranscript, VoiceIntent, VoiceConfig, VoiceDevice, VoiceStatus } from '../../../contracts'
+
+export function voiceChipLabel(status: VoiceStatus): string {
+  if (status.model_ready === false) {
+    if (status.load_error) {
+      return status.load_error.includes('μνήμη') ? 'Περιμένει μνήμη…' : 'Χρειάζεται λειτουργία'
+    }
+    return 'Φορτώνει μοντέλο…'
+  }
+  if (status.listening) return 'Ακούει…'
+  if (status.voice_active) return 'Ενεργή'
+  return 'Σε αναμονή'
+}
 
 export function VoicePanel() {
   const {
@@ -81,9 +93,9 @@ export function VoicePanel() {
           <h2>Ίρις Voice</h2>
         </div>
         <div className="voice-status-indicator">
-          <span className={`status-dot ${status.listening ? 'listening' : ''} ${status.voice_active ? 'active' : ''}`} />
-          <span className="status-text">
-            {status.model_ready === false ? 'Φορτώνει μοντέλο…' : status.listening ? 'Ακούει…' : status.voice_active ? 'Ενεργή' : 'Σε αναμονή'}
+          <span className={`status-dot ${status.load_error ? 'warning' : status.listening ? 'listening' : status.voice_active ? 'active' : ''}`} />
+          <span className="status-text" title={status.load_error || undefined}>
+            {voiceChipLabel(status)}
           </span>
         </div>
       </header>

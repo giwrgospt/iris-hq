@@ -1,0 +1,36 @@
+{
+  "group_id": "3c5877b8-e2b3-41bd-8626-829a97721dc9",
+  "states": [
+    {
+      "character": {
+        "id": "74668816-8a93-409b-95a4-f424902ceaad",
+        "name": "Idle",
+        "prompt": "Create ONE character sprite for a pixel-office dashboard, where my AI coding agents appear as characters walking around an office.  THEME: cyberpunk hacker crew ART STYLE: chibi pixel art \u2014 crisp 1-pixel dark outline, 2\u20133 shading tones per colour, limited palette, no gradients, no blur, soft light from the top-left  CHARACTER: a calm, confident hacker leader with silver spiky hair Their job in the team: the lead \u2014 the orchestrator who plans the work and supervises the team  POSE: FRONT view \u2014 facing the viewer, standing straight, arms relaxed at the sides, full body from the top of the head down to the feet.  THIS IMAGE IS THE STYLE REFERENCE for a whole team of 7 characters, so keep the style clean, simple and easy to repeat.  CANVAS RULES \u2014 follow exactly: - Square 1024 x 1024 image - Fully transparent background (real transparency \u2014 not a white background and not a painted grey-and-white checkerboard) - Exactly ONE character, centred left-to-right - The character fills about 80% of the image height, with the feet a little above the bottom edge - Chibi proportions: the head is about 40% of the total height - No ground shadow, no floor, no text, no border, no frame, no extra objects floating around - Bold, readable shapes \u2014 this will also be shown very small (48 pixels tall)",
+        "size": {
+          "width": 48,
+          "height": 48
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-11-22T00:45:26.560076+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-11-22T00:55:19.128770"
+}

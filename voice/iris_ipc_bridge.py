@@ -305,6 +305,7 @@ class IPCBridge:
             "mode": self.bridge._mode,
             "voice_active": self.bridge._voice_active,
             "model_ready": self.bridge._ready.is_set(),
+            "load_error": getattr(self.bridge, "_load_error", "") or "",
         }
 
     def _handle(self, msg: dict) -> None:

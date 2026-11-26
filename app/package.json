@@ -1,6 +1,6 @@
 {
   "name": "iris-hq-desktop",
-  "version": "0.2.19",
+  "version": "0.2.25",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",

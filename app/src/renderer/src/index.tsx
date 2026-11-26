@@ -38,14 +38,14 @@ function App(){const {board,projects,active,events,liveSession,error}=useMission
    <main className="workspace"><div className="hud"><span className="kicker">⌁ &nbsp; MISSION CONTROL</span><span className="hud-path">{board?`Working on ${board.project.name}`:'No project loaded'}</span><div className="grow"/><SetupChip open={()=>setTab('Settings')}/><UpdateButton/>{board?.plan&&board.plan.status!=='awaiting-approval'&&<button className="chip" onClick={()=>setDecision('plan')}>Plan · {board.plan.status}</button>}<span className={'signal '+(liveSession?'live':'')}>{liveSession?'Connected':'Local'}</span></div>
    {attention.count>0&&<div className="attention"><strong>● &nbsp; NEEDS YOU · {attention.count}</strong>{attention.plan&&<button onClick={()=>setDecision('plan')}>{attention.plan.title}</button>}{attention.approvals.map(a=><button key={a.id} onClick={()=>setDecision(a.id)}>{a.title}</button>)}{attention.alerts.length>0&&<button onClick={()=>setTab('Tasks')}>{attention.alerts.length} task alert(s)</button>}</div>}
    {error&&<div className="banner failure">{error}</div>}
-   <div className={'surface '+(tab==='Office'?'office-surface':'')}>
+   <div className={'stage '+(tab==='Office'?'side':'')}><div className={'surface '+(tab==='Office'?'office-surface':'')}>
     {tab==='Office'&&<Office key={active??'none'} project={board} liveSession={liveSession} events={events} sweep={sweep}/>}
     {tab==='Projects'&&<Projects status={status} active={active} onNotice={flash}/>}{tab==='Tasks'&&<Tasks board={board}/>}
     {tab==='Decisions'&&<Decisions board={board} onPlan={()=>setDecision('plan')} onApproval={a=>setDecision(a.id)}/>}
     {tab==='Brief'&&<Brief board={board} onPlan={()=>setDecision('plan')}/>}{tab==='Timeline'&&<Timeline projects={projects}/>}{tab==='Settings'&&<ExtensionSettings/>}
     {tab==='Voice'&&<VoicePanel/>}
    </div>
-   <Terminal onStatus={setStatus}/>
+   <Terminal onStatus={setStatus}/></div>
   </main></div>
   {decision&&board&&<DecisionModal key={decision} board={board} kind={decision} close={()=>setDecision('')} notice={flash}/>}{notice&&<div className="toast" role="status">{notice}</div>}<TimerWidget/>
  </div>

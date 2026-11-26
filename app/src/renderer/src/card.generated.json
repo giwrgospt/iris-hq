@@ -18,7 +18,7 @@
       "name": "rook",
       "role": "architect",
       "worksIn": "workspace",
-      "character": "a quiet, thoughtful architect in a navy turtleneck"
+      "character": "a quiet, sharp-eyed strategist in a navy turtleneck and long dark coat, round glasses, a silver streak in dark hair and a glowing cyan blueprint tablet"
     },
     {
       "name": "grim",
@@ -43,6 +43,12 @@
       "role": "docs",
       "worksIn": "workspace",
       "character": "a gentle writer with long lavender hair and a notebook"
+    },
+    {
+      "name": "ship",
+      "role": "release",
+      "worksIn": "server",
+      "character": "a cheerful courier in a dark jacket with a violet stripe, a courier cap and a satchel of sealed parcels"
     }
   ],
   "rooms": {

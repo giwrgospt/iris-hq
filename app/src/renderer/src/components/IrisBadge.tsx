@@ -1,6 +1,6 @@
 import { useVoice } from '../hooks/useVoice'
 
-// Live Iris presence in the Office roster: reacts while she listens or speaks.
+// Live Iris presence in the Office header: reacts while she listens or speaks.
 export function IrisBadge() {
   const { ready, status, isSpeaking, speakingText, lastTranscript, toggleListening } = useVoice()
   const state = !ready ? 'off' : isSpeaking ? 'speaking' : status.listening ? 'listening' : 'idle'

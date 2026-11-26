@@ -60,7 +60,7 @@ os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 sys.dont_write_bytecode = True
 
 import numpy as np
-from iris_fast_asr import FastRecognizer
+from iris_fast_asr import FastRecognizer, ERR_MEMORY, available_memory
 from iris_terms import restore_english_terms
 from iris_meta import MetaRecognizer
 from iris_audio import MicrophoneLease
@@ -1921,6 +1921,8 @@ class IrisVoiceGUI(CommandCenterMixin, LegacyIrisVoiceGUI):
 
 
 class IrisVoiceBridge:
+    _recovery_token = 0  # Class default keeps lightweight test doubles working.
+
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self._stop_event = threading.Event()
@@ -1970,6 +1972,7 @@ class IrisVoiceBridge:
             self._sr_recognizer.operation_timeout = 20
         self._last_voice_activity_at = time.monotonic()
         self._last_toggle = 0.0
+        self._recovery_token = 0
         self._worker = threading.Thread(target=self._transcription_worker, daemon=True)
         self._worker.start()
         self._auto_off_worker = threading.Thread(target=self._auto_off_loop, daemon=True)
@@ -2113,6 +2116,8 @@ class IrisVoiceBridge:
             return
         if mode not in {"accurate", "fast"} or self._stop_event.is_set():
             return
+        # Cancel any pending recovery
+        self._recovery_token += 1
         if (not self._ready.is_set() and not self._load_error) or not self._switch_lock.acquire(blocking=False):
             self.gui._post(self.gui.mode.set, self._mode)
             self.gui.thread_safe_set_status("Περίμενε να τελειώσει η φόρτωση του μοντέλου.")
@@ -2167,6 +2172,87 @@ class IrisVoiceBridge:
             log(f"Profile switch failed: {exc}")
         finally:
             self._switch_lock.release()
+
+    def _memory_recovery(self, was_listening: bool, my_token: int) -> None:
+        """Auto-retry fast mode after memory-guard failure when RAM frees up."""
+        # Free the failed engine first: its own RAM would otherwise block recovery.
+        with self._engine_lock:
+            if my_token == self._recovery_token and not self._ready.is_set() and self._fast is not None:
+                self._fast.close()
+                self._fast = None
+                gc.collect()
+        start_time = time.monotonic()
+        deadline = start_time + 600  # 10 minutes
+        log("Memory recovery thread started — waiting for available RAM")
+        
+        while not self._stop_event.is_set():
+            # Abort conditions
+            if my_token != self._recovery_token:
+                log("Memory recovery cancelled: token changed")
+                return
+            if time.monotonic() > deadline:
+                log("Memory recovery timeout: 10 minutes elapsed")
+                self._load_error = "Η γρήγορη λειτουργία απέτυχε — επίλεξε ξανά λειτουργία."
+                self.gui.thread_safe_set_status(self._load_error)
+                return
+            if self._mode != "fast":
+                log("Memory recovery cancelled: mode changed")
+                return
+            if self._ready.is_set():
+                log("Memory recovery cancelled: fast mode already ready")
+                return
+            
+            # Check if enough memory is available
+            try:
+                avail = available_memory()
+                if avail >= 3.5 * 2**30:  # 3.5 GiB threshold
+                    log(f"Sufficient RAM available ({avail // 2**30} GiB) — attempting fast mode recovery")
+                    # Try to acquire switch lock non-blocking
+                    if not self._switch_lock.acquire(blocking=False):
+                        if self._stop_event.wait(5):
+                            return
+                        continue  # Retry next tick
+                    
+                    # Perform the switch to fast mode
+                    try:
+                        with self._engine_lock:
+                            if self._fast is not None:
+                                self._fast.close()
+                                self._fast = None
+                            self._model = None
+                            gc.collect()
+                            if self._stop_event.is_set():
+                                return
+                            if self.cfg.sample_rate != 16000:
+                                raise ValueError("Οι γρήγορες εντολές απαιτούν ήχο 16 kHz.")
+                            self._fast = FastRecognizer(self.cfg.cpu_threads)
+                            if self._stop_event.is_set():
+                                if self._fast is not None:
+                                    self._fast.close()
+                                return
+                            self._load_error = ""
+                            self._ready.set()
+                            self.gui._post(self.gui.mode.set, "fast")
+                            log("Fast mode auto-recovered after mem-guard")
+                            # Resume listening if it was active before failure
+                            if was_listening:
+                                self._voice_active = True
+                                self._last_voice_activity_at = time.monotonic()
+                                self.segmenter.start()
+                                self._listening_status()
+                            self.gui.thread_safe_set_status("Γρήγορες εντολές (δοκιμή) έτοιμη · Αυτόματη ανάκτηση μετά από έλλειψη μνήμης.")
+                            return  # Success
+                    except Exception as exc:
+                        log(f"Memory recovery attempt failed: {exc}")
+                        # Keep retrying until deadline
+                    finally:
+                        self._switch_lock.release()
+            except OSError:
+                pass  # Treat as not enough memory
+            
+            # Wait 5 seconds before next check
+            if self._stop_event.wait(5):
+                return
 
     def enqueue_utterance(self, audio: np.ndarray) -> None:
         if self._stop_event.is_set() or not self._ready.is_set() or self._corpus_active:
@@ -2228,7 +2314,15 @@ class IrisVoiceBridge:
                 if self._mode == "fast":
                     self._ready.clear()
                     self.cancel_pending()
-                    self._load_error = "Η γρήγορη λειτουργία απέτυχε — επίλεξε ξανά λειτουργία."
+                    was_listening = self.segmenter.is_listening
+                    # Detect memory-guard errors
+                    is_memory_error = ERR_MEMORY in str(exc) or "mem-guard" in str(exc)
+                    if is_memory_error:
+                        self._load_error = "Λίγη μνήμη — θα ξαναδοκιμάσω μόλις ελευθερωθεί RAM."
+                        self._recovery_token += 1  # Supersede any older recovery thread.
+                        threading.Thread(target=self._memory_recovery, args=(was_listening, self._recovery_token), daemon=True).start()
+                    else:
+                        self._load_error = "Η γρήγορη λειτουργία απέτυχε — επίλεξε ξανά λειτουργία."
                     try:
                         self.segmenter.stop()
                         self.gui._post(setattr, self.gui, "listening", False)

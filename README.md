@@ -47,6 +47,6 @@ npm run build:app -- --shortcut
 node verify-package.mjs
 ```
 
-`build-assets.mjs` reads the sibling `iris-hq characters` folder without changing it. It generates the contact sheet and the complete image inventory in `proof/`. Use `Ctrl+Shift+P` in the dev window for coordinates. Live verification uses real Pi and configured provider capacity, with fixture data isolated from normal app state.
+`build-assets.mjs` reads the `characters/` folder without changing it. It generates the contact sheet and the complete image inventory in `proof/`. Use `Ctrl+Shift+P` in the dev window for coordinates. Live verification uses real Pi and configured provider capacity, with fixture data isolated from normal app state.
 
 `HQ.md` documents the contract and observed Pi payloads. `proof/REPORT.md` is the per-part verification ledger. Fixture screenshots and live logs are distinguished in `proof/`.

@@ -23,6 +23,8 @@ export type VoiceStatus = {
   mode: VoiceMode | 'meta'
   voice_active: boolean
   model_ready?: boolean
+  // Non-empty when the recognizer failed and needs a mode re-select or is auto-recovering; empty/absent otherwise.
+  load_error?: string
   exited?: boolean
   message?: string
 }

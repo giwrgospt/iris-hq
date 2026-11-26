@@ -1,0 +1,36 @@
+{
+  "group_id": "ea8b566c-4153-4e62-ab7a-0cacd079fc63",
+  "states": [
+    {
+      "character": {
+        "id": "ce67b2e2-84c0-4e6d-90eb-769e2db28fa4",
+        "name": "Idle",
+        "prompt": "Create ONE character sprite for a pixel-office dashboard, where my AI coding agents appear as characters walking around an office.  THEME: cyberpunk hacker crew ART STYLE: chibi pixel art \u2014 crisp 1-pixel dark outline, 2\u20133 shading tones per colour, limited palette, no gradients, no blur, soft light from the top-left  CHARACTER: a cheerful courier in a dark jacket with a violet stripe and a courier cap with a small up-arrow badge, a leather satchel of sealed parcels on one shoulder and a clipboard in one hand Their job in the team: the release manager  POSE: FRONT view \u2014 facing the viewer, standing straight, arms relaxed at the sides, full body from the top of the head down to the feet.  MATCH THE TEAM STYLE: \"nova\"'s front view, earlier in this chat (or attached, if this is a new chat), is the approved style reference for the whole team. Don't ask for it \u2014 just use it. Use exactly the same art style, proportions, outline thickness, shading, canvas size and character height, so \"ship\" looks like they belong in the same game.  CANVAS RULES \u2014 follow exactly: - Square 1024 x 1024 image - Fully transparent background (real transparency \u2014 not a white background and not a painted grey-and-white checkerboard) - Exactly ONE character, centred left-to-right - The character fills about 80% of the image height, with the feet a little above the bottom edge - Chibi proportions: the head is about 40% of the total height - No ground shadow, no floor, no text, no border, no frame, no extra objects floating around - Bold, readable shapes \u2014 this will also be shown very small (48 pixels tall)\n",
+        "size": {
+          "width": 48,
+          "height": 48
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-11-26T01:35:25.143636+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-11-26T01:37:29.423149"
+}

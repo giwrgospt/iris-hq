@@ -8,6 +8,7 @@ const ownership={
  backend:['Implement state, PTY, telemetry and IPC handlers within approved scope.','Own app/src/main/** and hooks/**. Do not edit preload contracts or renderer screens.','read, grep, find, ls, edit, write, bash'],
  frontend:['Implement accessible renderer interactions and visual workflows.','Own app/src/renderer/**. Do not change preload contracts, main process, PTY or telemetry.','read, grep, find, ls, edit, write, bash'],
  qa:['Verify approved behavior, capture evidence and report regressions.','Own proof/** and test files only; never edit product code.','read, grep, find, ls, edit, write, bash'],
+ release:['Bump the version and ship releases: build:patch or build:app, confirm the artifacts, commit the release.','Own app/package.json version, app/package-lock.json and release/**. Never edit product code.','read, grep, find, ls, edit, write, bash'],
  docs:['Document behavior and limitations from evidence, not speculation.','Own user-facing Markdown documentation except the Mission Card, context instructions and plan. Never touch production code.','read, grep, find, ls, edit, write'],
 }
 const dir=new URL('.pi/agents/',base);await mkdir(dir,{recursive:true});

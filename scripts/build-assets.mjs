@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url'
 import {join,relative} from 'node:path'
 import {randomUUID} from 'node:crypto'
 const root=fileURLToPath(new URL('../',import.meta.url))
-const ART_DIR=fileURLToPath(new URL('../../iris-hq%20characters/',import.meta.url))
+const ART_DIR=fileURLToPath(new URL('../characters/',import.meta.url))
 const MAP_FILE='Περίτεχνο διαστημικό αρχηγείο pixel art.png'
 const ICON_FILE='Σκοτεινός σταθμός Iris HQ.png'
 const sharp=createRequire(join(root,'app/package.json'))('sharp')

@@ -22,7 +22,7 @@ export const SPRITES: Record<string,{front:string;side:string;back:string;portra
     "back": "./assets/characters/rook/back_256.png",
     "portrait": "./assets/characters/rook/portrait_128.png",
     "portraitLarge": "./assets/characters/rook/portrait_512.png",
-    "colour": "#305070"
+    "colour": "#3090b0"
   },
   "grim": {
     "front": "./assets/characters/grim/front_256.png",
@@ -30,7 +30,7 @@ export const SPRITES: Record<string,{front:string;side:string;back:string;portra
     "back": "./assets/characters/grim/back_256.png",
     "portrait": "./assets/characters/grim/portrait_128.png",
     "portraitLarge": "./assets/characters/grim/portrait_512.png",
-    "colour": "#509050"
+    "colour": "#305050"
   },
   "lumi": {
     "front": "./assets/characters/lumi/front_256.png",
@@ -55,6 +55,14 @@ export const SPRITES: Record<string,{front:string;side:string;back:string;portra
     "portrait": "./assets/characters/quill/portrait_128.png",
     "portraitLarge": "./assets/characters/quill/portrait_512.png",
     "colour": "#d0b0f0"
+  },
+  "ship": {
+    "front": "./assets/characters/ship/front_256.png",
+    "side": "./assets/characters/ship/side_256.png",
+    "back": "./assets/characters/ship/back_256.png",
+    "portrait": "./assets/characters/ship/portrait_128.png",
+    "portraitLarge": "./assets/characters/ship/portrait_512.png",
+    "colour": "#507070"
   }
 }
 export { ROOM_REGIONS, ROOM_SEATS, ROOM_DOORS, NODES, EDGES, ROOM_NODE, WORK_HOME } from './office-model'
