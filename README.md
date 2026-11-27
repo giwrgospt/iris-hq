@@ -24,6 +24,18 @@ Local Electron desktop office for a Pi agent team. The furnished map and pixel c
 
 - **Περιορισμός:** δεν υπάρχει ακόμη installer που στήνει Python, venvs και μοντέλα σε άλλο PC. Η οθόνη ρύθμισης του HQ σημειώνει τη φωνή ως προαιρετική.
 
+## Licence, logging, and reliability
+
+**Licence:** MIT (see [`LICENSE`](LICENSE)). Third-party software licences ship as `THIRD_PARTY_NOTICES.txt` in the install resources folder.
+
+**Crash logs** are written to `<userData>/logs/crash.log`. On Windows (installed version) this is normally `%APPDATA%\Iris HQ\logs`; in dev mode it is `.satoru/chromium/logs`. At 1 MB the log is rotated to `crash.log.1` (only one old file is kept). Open the logs folder from **About** (ⓘ icon) → "Άνοιγμα φακέλου logs".
+
+**Error recovery** shows an error card instead of a black screen when a window fails. The card displays "Δοκίμασε ξανά" (retry) and "Κλείσιμο" (close). After a renderer crash, the main window reloads itself automatically, up to 3 times per minute.
+
+**Backups** of `config.json` and `registry.json` in the `.satoru` configuration folder are made once per day (local date) when Iris HQ starts. Backups are stored in `.satoru/backups/YYYY-MM-DD/` and the 7 newest are retained; older ones are removed automatically.
+
+**Code signing** (Windows): builds are unsigned by default; SmartScreen may show a warning. To sign the installer, set `CSC_LINK` (path or URL to a `.pfx` certificate) and `CSC_KEY_PASSWORD` (certificate password) before running `npm run build:app` or `npm run build:patch`.
+
 ## Development and verification
 
 From the repository:

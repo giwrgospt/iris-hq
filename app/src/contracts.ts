@@ -1,4 +1,5 @@
 export type Project = {slug:string;name:string;path:string}
+export type AppInfo = {version:string;license:string;logDir:string;backupDir:string}
 // Board for live Pi activity when no registered project matches (written by hooks/telemetry.mjs LIVE).
 export const LIVE_PROJECT='live-session'
 export type AgentState = {state:'idle'|'working'|'completed'|'briefing'|'meeting'|'approval'|'blocked';task?:string;say?:string;since:string;heartbeat?:string;intendedRoom?:string;voice?:string;pinTs?:string}
@@ -136,6 +137,7 @@ export interface API {
  alarm:{setRinging(on:boolean):Promise<void>;onStop(fn:()=>void):()=>void}
  splash:{onStatus(fn:(status:{text:string;percent:number|null})=>void):()=>void}
  update:{onAvailable(fn:(u:{version:string})=>void):()=>void;onRequest(fn:()=>void):()=>void}
+ about:{info():Promise<AppInfo>;openLogs():Promise<void>}
  installUpdate():Promise<{ok:boolean;error?:string}>
  window(action:'minimize'|'maximize'|'close'):Promise<void>
  state:{get():Promise<{activeProject:string|null;projects:Project[]}>;getProject(slug:string):Promise<Board|null>;getRecentEvents(limit?:number):Promise<LogEvent[]>;getTelemetryStatus():Promise<{lastEventTs:string|null;liveSession:boolean}>;setActiveProject(slug:string):Promise<ActionResult>}

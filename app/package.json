@@ -1,7 +1,8 @@
 {
   "name": "iris-hq-desktop",
-  "version": "0.2.32",
+  "version": "0.2.33",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {

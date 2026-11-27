@@ -17,7 +17,11 @@ export function createState(dir:string, onChange:(e:Changed)=>void){
  const getProject=async(slug:string):Promise<Board|null>=>{const project=(await registry()).find(p=>p.slug===slug)??(slug===LIVE_PROJECT?{slug,name:'Live session',path:''}:undefined);if(!project)return null
   const file=(s:string)=>projectFile(slug,s);const [agents,tasks,plan,approvals,mission]=await Promise.all([
     readJson(file('agents'),{agents:{} as Record<string,AgentState>}),readJson<unknown>(file('tasks'),[]),readJson<Plan|null>(file('plan'),null),readJson<unknown>(file('approvals'),[]),readJson<Mission|null>(file('mission'),null)])
-  return {project,agents,tasks:array<Task>(tasks,'tasks'),plan,approvals:array<Approval>(approvals,'approvals'),mission}
+  // Normalize plan data without changing files on disk
+  const normalizedPlan=normalizePlan(plan)
+  // Normalize approvals: drop entries without string id/title
+  const normalizedApprovals=array<Approval>(approvals,'approvals').filter(a=>typeof a.id==='string'&&typeof a.title==='string')
+  return {project,agents,tasks:array<Task>(tasks,'tasks'),plan:normalizedPlan,approvals:normalizedApprovals,mission}
  }
  const query=async(filter:LogQuery)=>{
   const dir=path('events'),limit=filter.limit??75,files=(await readdir(dir).catch(()=>[])).filter(f=>dateFile.test(f)).sort().reverse()
@@ -36,5 +40,28 @@ export function createState(dir:string, onChange:(e:Changed)=>void){
  watcher.on('all',(event,file)=>{if(!['add','change','unlink'].includes(event))return;const rel=relative(dir,file).split(/[\\/]/);const kind=rel[0]==='events'?'events':basename(file).replace(/\.json$/,'');onChange({kind,project:rel[0]==='projects'&&isSlug(rel[1])?rel[1]:null,file:rel.join('/')})});watcher.on('error',()=>{})
  return {dir,path,projectFile,registry,get,getProject,query,getRecentEvents,getTelemetryStatus,setActiveProject,close:()=>watcher.close()}
 }
+function normalizePlan(plan:unknown):Plan|null{
+ if(!plan||typeof plan!=='object'||Array.isArray(plan))return null
+ const p=plan as Record<string,unknown>
+ const title=typeof p.title==='string'?p.title:''
+ const scope=typeof p.scope==='string'?p.scope:''
+ 
+ // Normalize risks: string -> [string], non-array -> [], non-strings -> String()
+ let risks:string[]
+ if(typeof p.risks==='string')risks=[p.risks]
+ else if(Array.isArray(p.risks))risks=p.risks.map(r=>typeof r==='string'?r:String(r))
+ else risks=[]
+ 
+ // Normalize tasks: must be array with files array in each
+ const tasks=Array.isArray(p.tasks)?p.tasks.map((t:unknown)=>{
+  if(!t||typeof t!=='object'||Array.isArray(t))return t
+  const task=t as Record<string,unknown>
+  const files=Array.isArray(task.files)?task.files:task.files===undefined?[]:[]
+  return {...task,files}
+ }):p.tasks
+ 
+ return {...p,title,scope,risks,tasks} as Plan
+}
+
 export type State=ReturnType<typeof createState>
 export { readJson, lockedUpdateJson, dirname }

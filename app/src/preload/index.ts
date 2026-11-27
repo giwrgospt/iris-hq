@@ -28,6 +28,7 @@ const api:API={
   listTimers:call('voice:listTimers'),
   cancelTimer:(id:number)=>call('voice:cancelTimer')(id),
   listDevices:call('voice:listDevices'),
- }
+ },
+ about:{info:call('about:info'),openLogs:call('about:openLogs')}
 }
 contextBridge.exposeInMainWorld('api',api)

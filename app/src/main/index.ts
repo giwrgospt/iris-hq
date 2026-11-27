@@ -19,6 +19,8 @@ import {showToast} from './toast'
 import {spawn} from 'node:child_process'
 import {writeJson} from '../../../hooks/state-lib.mjs'
 import type {Decision,LogQuery,VoiceEvent} from '../contracts'
+import * as crashlog from './crashlog'
+import {backupOnce,backupDir as getBackupDir} from './backup'
 
 const here=dirname(fileURLToPath(import.meta.url)),repo=resolve(here,'../../..'),workRoot=dirname(repo)
 const support=app.isPackaged?join(process.resourcesPath,'hq'):repo
@@ -105,8 +107,44 @@ const int=(x:unknown,lo:number,hi:number):number=>{if(typeof x!=='number'||!Numb
 const dec=(x:unknown):Decision=>{if(x!=='approve'&&x!=='changes'&&x!=='reject'&&x!=='discuss')throw Error('Invalid decision');return x}
 function logQuery(x:unknown):LogQuery{if(!x||typeof x!=='object'||Array.isArray(x))throw Error('Invalid filter');const q=x as Record<string,unknown>,o:LogQuery={};if(q.limit!==undefined)o.limit=int(q.limit,1,200);for(const k of ['project','agent','type'] as const)if(q[k]!==undefined)o[k]=str(q[k],80);if(q.after!==undefined){const a=q.after as Record<string,unknown>;if(!a||typeof a!=='object')throw Error('Invalid cursor');const ts=str(a.ts,60),file=str(a.file,20);if(!Number.isFinite(Date.parse(ts))||!/^\d{4}-\d{2}-\d{2}\.ndjson$/.test(file))throw Error('Invalid cursor');o.after={ts,file,line:int(a.line,1,1_000_000)}}return o}
 const handler=(name:string,fn:(e:IpcMainInvokeEvent,...args:unknown[])=>unknown)=>ipcMain.handle(name,async(e,...args)=>{const w=logs.get(e.sender.id);if(!w||e.senderFrame!==w.webContents.mainFrame)throw Error('Invalid sender');if(w===picker&&!name.startsWith('coordinates:')&&name!=='app:health')throw Error('Picker cannot invoke this action');return fn(e,...args)})
+
+function setupErrorHandlers(){
+ crashlog.init(app.getPath('userData'))
+ let reloadCount=0,reloadWindow=0
+ 
+ process.on('uncaughtException',(err)=>{
+ const msg=`Uncaught exception: ${err.stack??err.message??String(err)}`
+ console.error(msg)
+ void crashlog.log(msg)
+ })
+ 
+ process.on('unhandledRejection',(reason)=>{
+ const msg=`Unhandled rejection: ${reason instanceof Error?reason.stack??reason.message:String(reason)}`
+ console.error(msg)
+ void crashlog.log(msg)
+ })
+ 
+ if(main){
+ main.webContents.on('render-process-gone',(_e,details)=>{
+ const msg=`Render process gone: ${details.reason} (exit code ${details.exitCode})`
+ console.error(msg)
+ void crashlog.log(msg)
+ 
+ const now=Date.now()
+ if(now-reloadWindow>60000){reloadCount=0;reloadWindow=now}
+ if(++reloadCount<=3&&!main!.isDestroyed())main!.reload()
+ else if(!main!.isDestroyed())void dialog.showMessageBox(main!,{type:'error',title:card.appName,message:'Το παράθυρο σταμάτησε να ανταποκρίνεται επανειλημμένα.',detail:'Κλείσε και ξανάνοιξε το Iris HQ.'})
+ })
+ 
+ // Log only: a temporary freeze under load must not wipe the UI state with a reload.
+ main.webContents.on('unresponsive',()=>{console.error('Renderer unresponsive');void crashlog.log('Renderer unresponsive')})
+ main.webContents.on('responsive',()=>void crashlog.log('Renderer responsive again'))
+ }
+}
+
 async function start(){
  await Promise.all(['events','projects'].map(d=>mkdir(join(stateDir,d),{recursive:true})));for(const [f,v] of Object.entries({'config.json':{activeProject:null},'registry.json':{projects:[]}}))if(!existsSync(join(stateDir,f)))await writeJson(join(stateDir,f),v)
+ void backupOnce(stateDir)
  const counts=new Map<string,number>();let voice:VoiceManager|null=null,announceOn=true,chatOn=true,voiceAsked=0,ringing=false,summaryOn=process.env.IRIS_VOICE_SUMMARY!=='0'
  const announce=(text:string)=>{if(announceOn&&voice?.isReady())void voice.speak(text).catch(()=>{})}
  const state=createState(stateDir,change=>{windowSend('state:changed',change);if(change.kind==='events')void noteIdle().catch(()=>{});else if(['config','tasks','plan','approvals'].includes(change.kind))void notifyNeeds().catch(()=>{})})
@@ -142,6 +180,8 @@ async function start(){
   if(voiceAsked&&Date.parse(latest.ts)>=voiceAsked-1000&&reply&&voice?.isReady()){voiceAsked=0;void(summaryOn?summarizeForSpeech(raw):Promise.resolve(reply)).then(s=>{if(!voiceAsked&&voice?.isReady())return voice.speak(s)}).catch(()=>{})}
   if(main&&(!main.isFocused()||main.isMinimized())){const projects=(await state.get()).projects,activeSlug=(await state.get()).activeProject,projectName=activeSlug?projects.find(p=>p.slug===activeSlug)?.name??card.appName:card.appName;const firstLine=raw.split(/\r?\n/).find(l=>l.trim())?raw.split(/\r?\n/).find(l=>l.trim())!.replace(/[*_`~#>\[\]]/g,'').trim():'';showToast({title:'✓ Το Pi τελείωσε',project:projectName,line:firstLine.length>120?firstLine.slice(0,117)+'…':firstLine,onClick:()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()}})}}
  handler('app:health',()=>({ok:true}));handler('app:checkSetup',()=>checkSetup(location,hqRoot));
+ handler('about:info',()=>({version:app.getVersion(),license:'MIT',logDir:crashlog.logDir()??'',backupDir:getBackupDir(stateDir)}));
+ handler('about:openLogs',async()=>{const dir=crashlog.logDir();if(dir)await shell.openPath(dir)});
  // Update button: only the installed app updates itself, from the workspace build folder.
  const releaseDir=join(location,'iris-hq','release')
  const announceUpdate=async()=>{if(!app.isPackaged)return;const u=await findUpdate(releaseDir,app.getVersion(),process.resourcesPath,process.versions.electron).catch(()=>null);const v=u?.version??null
@@ -259,6 +299,6 @@ async function start(){
    const writeOk=()=>writeFile(join(updateDir(),'ok.json'),JSON.stringify({version:app.getVersion()})).catch(()=>{})
    if(main&&!main.isDestroyed())main.once('ready-to-show',writeOk);else if(!main)app.once('browser-window-created',(_,w)=>w.once('ready-to-show',writeOk))
    for(const f of readdirSync(updateDir()))if(/\.(exe|zip)$/i.test(f))void unlink(join(updateDir(),f)).catch(()=>{})}}catch{/* no pending update */}
- if(process.argv.includes('--picker')&&!app.isPackaged)openPicker();else{main=makeWindow();setupBackground()}
+ if(process.argv.includes('--picker')&&!app.isPackaged)openPicker();else{main=makeWindow();setupBackground();setupErrorHandlers()}
  app.on('activate',()=>{if(!main&&!picker)main=makeWindow()});app.on('window-all-closed',()=>app.quit());app.on('will-quit',event=>{if(shutting)return;event.preventDefault();shutting=true;vm.stop();void Promise.allSettled([state.close(),tty.close()]).then(()=>app.quit())})
 }
