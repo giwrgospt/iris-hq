@@ -8,6 +8,14 @@ export const SPRITES: Record<string,{front:string;side:string;back:string;portra
     "portraitLarge": "./assets/characters/nova/portrait_512.png",
     "colour": "#f0b090"
   },
+  "iris": {
+    "front": "./assets/characters/iris/front_256.png",
+    "side": "./assets/characters/iris/side_256.png",
+    "back": "./assets/characters/iris/back_256.png",
+    "portrait": "./assets/characters/iris/portrait_128.png",
+    "portraitLarge": "./assets/characters/iris/portrait_512.png",
+    "colour": "#503050"
+  },
   "pip": {
     "front": "./assets/characters/pip/front_256.png",
     "side": "./assets/characters/pip/side_256.png",

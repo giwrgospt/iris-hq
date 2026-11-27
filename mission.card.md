@@ -9,7 +9,8 @@ TEAM (lead first):
 | name | role | works in | character | extra details |
 |------|------|----------|-----------|---------------|
 | nova | lead | command | a calm, confident hacker leader with silver spiky hair | - |
-| pip | product | command | a cheerful product manager with a pink bob haircut | - |
+| iris | co-lead | command | a powerful, fearless second-in-command with long dark-plum hair and violet streaks, a black tactical jacket with violet circuit lines and a violet headset | - |
+| pip | product | briefing | a cheerful product manager with a pink bob haircut | - |
 | rook | architect | workspace | a quiet, sharp-eyed strategist in a navy turtleneck and long dark coat, round glasses, a silver streak in dark hair and a glowing cyan blueprint tablet | - |
 | grim | backend | server | a laid-back backend engineer in a green hoodie with a big headset | - |
 | lumi | frontend | workspace | an energetic designer-coder with yellow twin-tails | - |

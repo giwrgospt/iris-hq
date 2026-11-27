@@ -18,10 +18,10 @@ export function parseCard(text) {
     const [name,role,worksIn,character,details]=fields;
     if(!/^[a-z]+$/.test(name)) fail(`invalid member name: ${name}`);
     if(!role || role.length>48 || !character) fail(`missing or invalid role/character: ${name}`);
-    if(!['command','workspace','server'].includes(worksIn)) fail(`invalid work room: ${name} → ${worksIn}`);
+    if(!['command','workspace','server','briefing'].includes(worksIn)) fail(`invalid work room: ${name} → ${worksIn}`);
     return {name,role,worksIn,character,...(details && details!=='-' ? {details} : {})};
   });
-  if(team.length<2 || team.length>8) fail('expected 2–8 members');
+  if(team.length<2 || team.length>9) fail('expected 2–9 members');
   if(new Set(team.map(x=>x.name)).size!==team.length) fail('duplicate member name');
   if(team[0].role!=='lead' || team.filter(x=>x.role==='lead').length!==1) fail('exactly one lead is required and must be first');
   const rooms={};

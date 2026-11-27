@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url'
 const base=new URL('../',import.meta.url)
 const card=JSON.parse(await readFile(new URL('app/src/renderer/src/card.generated.json',base),'utf8'))
 const ownership={
+ 'co-lead':['Co-lead and second-in-command: coordinate the team and check agents\' work for the lead.','Read-only inspection plus coordination notes. Never approve plans, never write production code.','read, grep, find, ls'],
  product:['Define scope and acceptance criteria; maintain the project brief and proposed plan.','Project brief and planning artifacts only. No production code, approvals, or task execution.','read, grep, find, ls, edit, write'],
  architect:['Design typed contracts and audit boundaries before implementation.','Own app/src/preload/** and app/src/contracts.ts. Inspect but never edit PTY, renderer screens, telemetry or state implementation.','read, grep, find, ls, edit, write, bash'],
  backend:['Implement state, PTY, telemetry and IPC handlers within approved scope.','Own app/src/main/** and hooks/**. Do not edit preload contracts or renderer screens.','read, grep, find, ls, edit, write, bash'],

@@ -1,0 +1,36 @@
+{
+  "group_id": "a256fa9b-60cf-451e-8ad8-300c9d245e0f",
+  "states": [
+    {
+      "character": {
+        "id": "11dda339-e0b2-49b3-b724-346a84d11004",
+        "name": "Idle",
+        "prompt": "Create ONE character sprite for a pixel-office dashboard, where my AI coding agents appear as characters walking around an office.  THEME: cyberpunk hacker crew ART STYLE: chibi pixel art \u2014 crisp 1-pixel dark outline, 2\u20133 shading tones per colour, limited palette, no gradients, no blur, soft light from the top-left  CHARACTER: a powerful, fearless young woman who owns the whole HQ \u2014 confident wide stance, chin up, a bold knowing smirk and bright violet eyes with a faint glow; long voluminous dark-plum hair with electric violet (#8b5cf6) streaks, swept back and slightly windblown as if charged with energy; a fitted black cropped tactical jacket with glowing violet circuit lines and a high collar, sleeves pushed up, over a dark top; dark combat trousers with violet seams and chunky black boots; a sleek violet headset with a small mic over one ear (she is the voice of the HQ), a glowing violet audio-waveform pendant on a choker, and a tiny prism/rainbow pin on the collar (her name means rainbow) Their job in the team: the co-lead and owner of the HQ \u2014 commands the crew next to the lead, keeps everyone moving and is the voice that speaks for the team  POSE: FRONT view \u2014 facing the viewer, standing straight, arms relaxed at the sides, full body from the top of the head down to the feet.  MATCH THE TEAM STYLE: \"nova\"'s front view, earlier in this chat (or attached, if this is a new chat), is the approved style reference for the whole team. Don't ask for it \u2014 just use it. Use exactly the same art style, proportions, outline thickness, shading, canvas size and character height, so \"iris\" looks like they belong in the same game.  CANVAS RULES \u2014 follow exactly: - Square 1024 x 1024 image - Fully transparent background (real transparency \u2014 not a white background and not a painted grey-and-white checkerboard) - Exactly ONE character, centred left-to-right - The character fills about 80% of the image height, with the feet a little above the bottom edge - Chibi proportions: the h",
+        "size": {
+          "width": 48,
+          "height": 48
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-11-27T01:29:41.212897+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-11-27T01:32:08.700535"
+}

@@ -15,6 +15,7 @@ let p;try{p=JSON.parse(readFileSync(src,'utf8'))}catch(e){fail('draft is not val
 const errs=[]
 if(typeof p.title!=='string'||!p.title.trim())errs.push('title missing')
 if(!Array.isArray(p.tasks)||!p.tasks.length)errs.push('tasks missing')
+if(p.risks!==undefined&&(!Array.isArray(p.risks)||p.risks.some(r=>typeof r!=='string')))errs.push('risks must be an array of strings')
 const ids=new Set(),owners=new Map()
 for(const t of p.tasks??[]){
  if(typeof t.id!=='string'||!t.id)errs.push('task without id');else if(ids.has(t.id))errs.push(`duplicate id ${t.id}`);ids.add(t.id)

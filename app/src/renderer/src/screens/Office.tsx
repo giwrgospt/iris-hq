@@ -21,7 +21,7 @@ function getRoom(member:typeof card.team[number],board:Board|null,row?:AgentStat
  if(task?.status==='blocked')return 'meeting'
  if(task?.status==='in-progress'||row?.state==='working')return member.worksIn as Room
  if(task?.status==='review'||task?.status==='in-review'||row?.state==='blocked')return 'meeting'
- if(member.name===lead)return member.worksIn as Room
+ if(member.name===lead||member.role==='co-lead')return member.worksIn as Room
 }
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n))
 const match=(a:Point,b:Point)=>a[0]===b[0]&&a[1]===b[1]
