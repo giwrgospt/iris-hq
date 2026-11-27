@@ -22,13 +22,13 @@ function SetupChip({open}:{open:()=>void}){const [items]=useSetup();const missin
 function SetupPanel(){const [items,check]=useSetup()
  return <section className="panel rich"><h2>Έλεγχος εγκατάστασης</h2><p>Τι χρειάζεται το Iris HQ σε αυτόν τον υπολογιστή.</p>{items?<ul>{items.map(i=><li key={i.id}><span className={i.ok?'okay':i.required?'failure':'warn'}>{i.ok?'✓':'✗'}</span> {i.label}{!i.ok&&<p className="muted">{i.fix}</p>}</li>)}</ul>:<p className="muted">Έλεγχος…</p>}<button onClick={check}>Έλεγχος ξανά</button></section>}
 // Shows only when a newer installer exists in iris-hq/release (checked at start and every 10 minutes).
-function UpdateButton(){const [u,setU]=useState<{current:string;available:string|null}|null>(null),[busy,setBusy]=useState(false)
+function UpdateButton(){const [u,setU]=useState<{current:string;available:string|null;ready?:boolean}|null>(null),[busy,setBusy]=useState(false)
  const install=()=>{setBusy(true);void window.api.installUpdate().then(r=>{if(!r.ok)setBusy(false)}).catch(()=>setBusy(false))}
  // the main process watches the build folder and announces a new installer at once; polling is a backup
  useEffect(()=>{const check=()=>void window.api.checkUpdate().then(setU).catch(()=>{});check();const t=setInterval(check,120000)
-  const offA=window.api.update.onAvailable(check),offR=window.api.update.onRequest(install);return()=>{clearInterval(t);offA();offR()}},[])
+  const offA=window.api.update.onAvailable(check),offR=window.api.update.onRequest(install),offReady=window.api.update.onReady(check);return()=>{clearInterval(t);offA();offR();offReady()}},[])
  if(!u?.available)return null
- return <button className="chip update" disabled={busy} title={`Τρέχουσα έκδοση ${u.current}`} onClick={install}>⬆ Ενημέρωση {u.available}</button>}
+ return <button className="chip update" disabled={busy} title={`Τρέχουσα έκδοση ${u.current}`} onClick={install}>{u.ready?`⬆ Ενημέρωση έτοιμη — επανεκκίνηση ${u.available}`:`⬆ Ενημέρωση ${u.available}`}</button>}
 function App(){const {board,projects,active,events,liveSession,error}=useMissionControl();const [tab,setTab]=useState<Tab|'Settings'>('Office'),[status,setStatus]=useState(emptyTerminal),[decision,setDecision]=useState(''),[notice,setNotice]=useState(''),[sweep,setSweep]=useState(false),[railCollapsed,setRailCollapsed]=useState(()=>{try{return localStorage.getItem('hq-rail-collapsed')==='1'}catch{return false}}),[aboutOpen,setAboutOpen]=useState(false);const noticeTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),old=useRef<string|null>(null),count=useRef(0),[clock,setClock]=useState(Date.now()),attention=needs(board);
  useEffect(()=>{const t=setInterval(()=>setClock(Date.now()),20000);return()=>clearInterval(t)},[])
  const flash=(s:string)=>{setNotice(s);clearTimeout(noticeTimer.current);noticeTimer.current=setTimeout(()=>setNotice(''),4800)};

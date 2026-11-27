@@ -124,7 +124,7 @@ export function VoicePanel() {
           onChange={handleSettingChange}
           onApply={applySettings}
           onCancel={() => setShowSettings(false)}
-          onPreview={async (provider, voice) => { await updateConfig({ tts_provider: provider, tts_voice: voice }); setSettings(prev => ({ ...prev, tts_provider: provider, tts_voice: voice })); await speak('Γεια σου χρήστη, είμαι η Ίρις. Το terminal είναι έτοιμο και το model φορτώθηκε.') }}
+          onPreview={async (provider, voice) => { await updateConfig({ tts_provider: provider, tts_voice: voice }); setSettings(prev => ({ ...prev, tts_provider: provider, tts_voice: voice })); await speak('Γεια σου, είμαι η Ίρις. Το terminal είναι έτοιμο και το model φορτώθηκε.') }}
           devices={devices}
           deviceError={deviceError}
           loadingDevices={loadingDevices}
