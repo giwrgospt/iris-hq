@@ -107,7 +107,7 @@ describe('syncFromGitHub', () => {
     expect(files).toHaveLength(0)
   })
 
-  it('2. downloads patch when it fits, then findUpdate returns patchPath', async () => {
+  it('2. downloads patch when it fits (dotted asset names), files saved with space names, findUpdate finds them', async () => {
     // Create unpacked dir with known content
     await writeFile(join(unpackedDir, 'test.txt'), 'test content')
     const unpackedHash = await hashUnpacked(unpackedDir)
@@ -120,6 +120,7 @@ describe('syncFromGitHub', () => {
       sha256: sha256(patchZipData),
       size: patchZipData.length
     })
+    // SHA256SUMS.txt has space names (canonical)
     const sumsData = `${sha256(patchZipData)}  Iris HQ-0.6.0-patch.zip\n${sha256(patchJsonData)}  Iris HQ-0.6.0-patch.json\n`
 
     fakeFetch.setResponse(`https://api.github.com/repos/${TEST_REPO}/releases/latest`, {
@@ -128,8 +129,9 @@ describe('syncFromGitHub', () => {
         tag_name: 'v0.6.0',
         assets: [
           { id: 1, name: 'SHA256SUMS.txt', size: sumsData.length },
-          { id: 2, name: 'Iris HQ-0.6.0-patch.json', size: patchJsonData.length },
-          { id: 3, name: 'Iris HQ-0.6.0-patch.zip', size: patchZipData.length }
+          // GitHub renames assets: spaces → dots
+          { id: 2, name: 'Iris.HQ-0.6.0-patch.json', size: patchJsonData.length },
+          { id: 3, name: 'Iris.HQ-0.6.0-patch.zip', size: patchZipData.length }
         ]
       })
     })
@@ -155,19 +157,21 @@ describe('syncFromGitHub', () => {
     expect(result).toEqual({ version: '0.6.0' })
     expect(fakeFetch.hasAuthHeader('my-token')).toBe(true)
     
-    // Verify patch files downloaded, no installer
+    // Files saved with canonical space names
     const files = await readdir(cacheDir)
     expect(files).toContain('Iris HQ-0.6.0-patch.zip')
     expect(files).toContain('Iris HQ-0.6.0-patch.json')
     expect(files).not.toContain('Iris HQ-0.6.0-x64.exe')
+    expect(files).not.toContain('Iris.HQ-0.6.0-patch.zip')
+    expect(files).not.toContain('Iris.HQ-0.6.0-patch.json')
     
-    // Verify findUpdate will pick up the patch
+    // findUpdate finds patch files with space names
     const update = await findUpdate(cacheDir, '0.5.0', resourcesDir, '28.0.0')
     expect(update?.version).toBe('0.6.0')
     expect(update?.patchPath).toBe(join(cacheDir, 'Iris HQ-0.6.0-patch.zip'))
   })
 
-  it('3. downloads installer when patch does not fit (different electron version)', async () => {
+  it('3. downloads installer when patch does not fit (different electron version), dotted assets', async () => {
     await writeFile(join(unpackedDir, 'test.txt'), 'test content')
     const unpackedHash = await hashUnpacked(unpackedDir)
 
@@ -187,8 +191,8 @@ describe('syncFromGitHub', () => {
         tag_name: 'v0.6.0',
         assets: [
           { id: 1, name: 'SHA256SUMS.txt', size: sumsData.length },
-          { id: 2, name: 'Iris HQ-0.6.0-patch.json', size: patchJsonData.length },
-          { id: 4, name: 'Iris HQ-0.6.0-x64.exe', size: installerData.length }
+          { id: 2, name: 'Iris.HQ-0.6.0-patch.json', size: patchJsonData.length },
+          { id: 4, name: 'Iris.HQ-0.6.0-x64.exe', size: installerData.length }
         ]
       })
     })
@@ -216,9 +220,10 @@ describe('syncFromGitHub', () => {
     const files = await readdir(cacheDir)
     expect(files).toContain('Iris HQ-0.6.0-x64.exe')
     expect(files).not.toContain('Iris HQ-0.6.0-patch.zip')
+    expect(files).not.toContain('Iris.HQ-0.6.0-x64.exe')
   })
 
-  it('4. falls back to older release with installer when latest is patch-only and does not fit', async () => {
+  it('4. falls back to older release with installer when latest is patch-only and does not fit, dotted assets', async () => {
     await writeFile(join(unpackedDir, 'test.txt'), 'different content')
     const wrongHash = await hashUnpacked(unpackedDir)
 
@@ -242,7 +247,7 @@ describe('syncFromGitHub', () => {
         tag_name: 'v0.7.0',
         assets: [
           { id: 1, name: 'SHA256SUMS.txt', size: latestSums.length },
-          { id: 2, name: 'Iris HQ-0.7.0-patch.json', size: patchJsonData.length }
+          { id: 2, name: 'Iris.HQ-0.7.0-patch.json', size: patchJsonData.length }
         ]
       })
     })
@@ -265,7 +270,7 @@ describe('syncFromGitHub', () => {
           draft: false,
           prerelease: false,
           assets: [
-            { id: 2, name: 'Iris HQ-0.7.0-patch.json', size: patchJsonData.length }
+            { id: 2, name: 'Iris.HQ-0.7.0-patch.json', size: patchJsonData.length }
           ]
         },
         {
@@ -274,7 +279,7 @@ describe('syncFromGitHub', () => {
           prerelease: false,
           assets: [
             { id: 10, name: 'SHA256SUMS.txt', size: olderSums.length },
-            { id: 11, name: 'Iris HQ-0.6.0-x64.exe', size: installerData.length }
+            { id: 11, name: 'Iris.HQ-0.6.0-x64.exe', size: installerData.length }
           ]
         }
       ]
@@ -297,6 +302,7 @@ describe('syncFromGitHub', () => {
     
     const files = await readdir(cacheDir)
     expect(files).toContain('Iris HQ-0.6.0-x64.exe')
+    expect(files).not.toContain('Iris.HQ-0.6.0-x64.exe')
   })
 
   it('5. returns null on sha256 mismatch, no final file and no leftover .part', async () => {
@@ -310,7 +316,7 @@ describe('syncFromGitHub', () => {
         tag_name: 'v0.6.0',
         assets: [
           { id: 1, name: 'SHA256SUMS.txt', size: sumsData.length },
-          { id: 2, name: 'Iris HQ-0.6.0-x64.exe', size: installerData.length }
+          { id: 2, name: 'Iris.HQ-0.6.0-x64.exe', size: installerData.length }
         ]
       })
     })
@@ -341,7 +347,7 @@ describe('syncFromGitHub', () => {
       json: async () => ({
         tag_name: 'v0.6.0',
         assets: [
-          { id: 2, name: 'Iris HQ-0.6.0-x64.exe', size: 100 }
+          { id: 2, name: 'Iris.HQ-0.6.0-x64.exe', size: 100 }
         ]
       })
     })
@@ -360,7 +366,7 @@ describe('syncFromGitHub', () => {
         tag_name: 'v0.6.0',
         assets: [
           { id: 1, name: 'SHA256SUMS.txt', size: sumsData.length },
-          { id: 2, name: 'Iris HQ-0.6.0-x64.exe', size: 100 }
+          { id: 2, name: 'Iris.HQ-0.6.0-x64.exe', size: 100 }
         ]
       })
     })
@@ -418,7 +424,7 @@ describe('syncFromGitHub', () => {
         tag_name: 'v0.6.0',
         assets: [
           { id: 1, name: 'SHA256SUMS.txt', size: sumsData.length },
-          { id: 2, name: 'Iris HQ-0.6.0-x64.exe', size: installerData.length }
+          { id: 2, name: 'Iris.HQ-0.6.0-x64.exe', size: installerData.length }
         ]
       })
     })
@@ -471,7 +477,7 @@ describe('syncFromGitHub', () => {
     const installerData = Buffer.from('fake installer')
     const sumsData = `${sha256(installerData)}  Iris HQ-0.6.0-x64.exe\n`
 
-    // Pre-populate cache with valid file
+    // Pre-populate cache with valid file (space name)
     await writeFile(join(cacheDir, 'Iris HQ-0.6.0-x64.exe'), installerData)
 
     fakeFetch.setResponse(`https://api.github.com/repos/${TEST_REPO}/releases/latest`, {
@@ -480,7 +486,7 @@ describe('syncFromGitHub', () => {
         tag_name: 'v0.6.0',
         assets: [
           { id: 1, name: 'SHA256SUMS.txt', size: sumsData.length },
-          { id: 2, name: 'Iris HQ-0.6.0-x64.exe', size: installerData.length }
+          { id: 2, name: 'Iris.HQ-0.6.0-x64.exe', size: installerData.length }
         ]
       })
     })
@@ -508,7 +514,7 @@ describe('syncFromGitHub', () => {
   })
 
   it('10. old version files (<= current) in cacheDir are removed', async () => {
-    // Pre-populate cache with old versions
+    // Pre-populate cache with old versions (space names)
     await writeFile(join(cacheDir, 'Iris HQ-0.3.0-x64.exe'), 'old installer')
     await writeFile(join(cacheDir, 'Iris HQ-0.4.0-x64.exe'), 'old installer')
     await writeFile(join(cacheDir, 'Iris HQ-0.5.0-x64.exe'), 'current installer')
@@ -524,7 +530,7 @@ describe('syncFromGitHub', () => {
         tag_name: 'v0.6.0',
         assets: [
           { id: 1, name: 'SHA256SUMS.txt', size: sumsData.length },
-          { id: 2, name: 'Iris HQ-0.6.0-x64.exe', size: installerData.length }
+          { id: 2, name: 'Iris.HQ-0.6.0-x64.exe', size: installerData.length }
         ]
       })
     })
@@ -552,7 +558,7 @@ describe('syncFromGitHub', () => {
     expect(files).not.toContain('Iris HQ-0.4.0-patch.zip')
     expect(files).not.toContain('Iris HQ-0.4.0-patch.json')
     
-    // New version should be present
+    // New version should be present (space name)
     expect(files).toContain('Iris HQ-0.6.0-x64.exe')
   })
 
@@ -568,5 +574,40 @@ describe('syncFromGitHub', () => {
     result = await syncFromGitHub('   ', cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
     expect(result).toBeNull()
     expect(fakeFetch.calls).toHaveLength(0)
+  })
+
+  it('12. legacy backward compatibility: space-named assets still work', async () => {
+    // Test that old releases with space-named assets still work
+    const installerData = Buffer.from('legacy installer')
+    const sumsData = `${sha256(installerData)}  Iris HQ-0.6.0-x64.exe\n`
+
+    fakeFetch.setResponse(`https://api.github.com/repos/${TEST_REPO}/releases/latest`, {
+      ok: true,
+      json: async () => ({
+        tag_name: 'v0.6.0',
+        assets: [
+          { id: 1, name: 'SHA256SUMS.txt', size: sumsData.length },
+          // Legacy: space-named assets (pre-GitHub renaming)
+          { id: 2, name: 'Iris HQ-0.6.0-x64.exe', size: installerData.length }
+        ]
+      })
+    })
+
+    fakeFetch.setResponse(`https://api.github.com/repos/${TEST_REPO}/releases/assets/1`, {
+      ok: true,
+      text: async () => sumsData
+    })
+
+    fakeFetch.setResponse(`https://api.github.com/repos/${TEST_REPO}/releases/assets/2`, {
+      ok: true,
+      arrayBuffer: async () => installerData
+    })
+
+    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    
+    expect(result).toEqual({ version: '0.6.0' })
+    
+    const files = await readdir(cacheDir)
+    expect(files).toContain('Iris HQ-0.6.0-x64.exe')
   })
 })

@@ -161,6 +161,10 @@ async function verifySHA256(path: string, expected: string): Promise<boolean> {
   }
 }
 
+function findAsset(release: GitHubRelease, name: string) {
+  return release.assets.find(a => a.name === name || a.name === name.replace(/ /g, '.'))
+}
+
 export async function syncFromGitHub(
   repo: string,
   cacheDir: string,
@@ -190,7 +194,7 @@ export async function syncFromGitHub(
     if (compareVersions(version, current) <= 0) return null
     
     // Download SHA256SUMS.txt
-    const sumsAsset = latest.assets.find(a => a.name === 'SHA256SUMS.txt')
+    const sumsAsset = findAsset(latest, 'SHA256SUMS.txt')
     if (!sumsAsset) return null
     const sumsRes = await fetchImpl(`https://api.github.com/repos/${repoSlug}/releases/assets/${sumsAsset.id}`, {
       headers: { ...headers, 'Accept': 'application/octet-stream' }
@@ -200,7 +204,7 @@ export async function syncFromGitHub(
     
     // Download patch manifest to decide what we need
     const patchJsonName = `Iris HQ-${version}-patch.json`
-    const patchJsonAsset = latest.assets.find(a => a.name === patchJsonName)
+    const patchJsonAsset = findAsset(latest, patchJsonName)
     let needPatch = false
     let needInstaller = true
     
@@ -228,19 +232,19 @@ export async function syncFromGitHub(
     let targetRelease = latest
     let targetVersion = version
     
-    if (needInstaller && !latest.assets.find(a => a.name === installerName)) {
+    if (needInstaller && !findAsset(latest, installerName)) {
       const releasesRes = await fetchImpl(`https://api.github.com/repos/${repoSlug}/releases?per_page=20`, { headers })
       if (releasesRes.ok) {
         const releases: GitHubRelease[] = await releasesRes.json()
         const viable = releases
           .filter(r => !r.draft && !r.prerelease && compareVersions(r.tag_name.replace(/^v/, ''), current) > 0)
           .sort((a, b) => compareVersions(b.tag_name.replace(/^v/, ''), a.tag_name.replace(/^v/, '')))
-        const withInstaller = viable.find(r => r.assets.some(a => a.name === `Iris HQ-${r.tag_name.replace(/^v/, '')}-x64.exe`))
+        const withInstaller = viable.find(r => findAsset(r, `Iris HQ-${r.tag_name.replace(/^v/, '')}-x64.exe`))
         if (withInstaller) {
           targetRelease = withInstaller
           targetVersion = withInstaller.tag_name.replace(/^v/, '')
           // Re-fetch sums for this release
-          const sumAsset = targetRelease.assets.find(a => a.name === 'SHA256SUMS.txt')
+          const sumAsset = findAsset(targetRelease, 'SHA256SUMS.txt')
           if (sumAsset) {
             const sumRes = await fetchImpl(`https://api.github.com/repos/${repoSlug}/releases/assets/${sumAsset.id}`, {
               headers: { ...headers, 'Accept': 'application/octet-stream' }
@@ -272,7 +276,7 @@ export async function syncFromGitHub(
       
       // Find asset in the appropriate release
       const sourceRelease = fileName.includes(targetVersion) ? targetRelease : latest
-      const asset = sourceRelease.assets.find(a => a.name === fileName)
+      const asset = findAsset(sourceRelease, fileName)
       if (!asset) return null
       
       const partPath = `${finalPath}.part`

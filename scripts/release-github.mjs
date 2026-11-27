@@ -244,6 +244,12 @@ const upload = async (releaseId, name, path) => {
   return JSON.parse(text)
 }
 
+// ---- asset name matching (GitHub may rename spaces to dots) ----
+const findAsset = (assets, name) => {
+  // Matches the updater's rule: a.name === name || a.name === name.replace(/ /g,'.')
+  return assets.find(a => a.name === name || a.name === name.replace(/ /g, '.'))
+}
+
 // ---- get or create release ----
 const tag = `v${version}`
 let release
@@ -270,10 +276,10 @@ try {
 
 // ---- upload assets (delete existing, then upload) ----
 for (const a of artifacts) {
-  // Check if asset exists
-  const existing = release.assets.find(asset => asset.name === a.name)
+  // Check if asset exists (using updater's matching rule)
+  const existing = findAsset(release.assets, a.name)
   if (existing) {
-    console.log(`deleting existing asset: ${a.name}`)
+    console.log(`deleting existing asset: ${existing.name}`)
     await api('DELETE', `/repos/${OWNER}/${REPO}/releases/assets/${existing.id}`)
   }
   
@@ -282,6 +288,21 @@ for (const a of artifacts) {
   await upload(release.id, a.name, a.path)
 }
 
+// ---- verify uploaded assets are findable ----
+const updatedRelease = await api('GET', `/repos/${OWNER}/${REPO}/releases/tags/${tag}`)
+const missing = []
+for (const a of artifacts) {
+  if (!findAsset(updatedRelease.assets, a.name)) {
+    missing.push(a.name)
+  }
+}
+if (missing.length) {
+  console.error(`uploaded assets not findable with updater's rule: ${missing.join(', ')}`)
+  console.error('actual asset names:', updatedRelease.assets.map(a => a.name).join(', '))
+  process.exit(1)
+}
+console.log('asset name verification: all uploaded assets findable')
+
 // ---- verify latest ----
 const latest = await api('GET', `/repos/${OWNER}/${REPO}/releases/latest`)
 if (latest.tag_name !== tag) {
@@ -289,8 +310,10 @@ if (latest.tag_name !== tag) {
 }
 
 console.log(`\nrelease complete: ${release.html_url}`)
-console.log(`assets uploaded:`)
+console.log(`assets uploaded (names as stored by GitHub):`)
 for (const a of artifacts) {
+  const stored = findAsset(updatedRelease.assets, a.name)
   const stat = statSync(a.path)
-  console.log(`  ${a.name}  ${(stat.size / 1024).toFixed(1)} KB`)
+  const displayName = stored.name !== a.name ? `${a.name} → ${stored.name}` : a.name
+  console.log(`  ${displayName}  ${(stat.size / 1024).toFixed(1)} KB`)
 }
