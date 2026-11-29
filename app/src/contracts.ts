@@ -136,7 +136,7 @@ export interface API {
  checkUpdate():Promise<{current:string;available:string|null;ready:boolean}>
  alarm:{setRinging(on:boolean):Promise<void>;onStop(fn:()=>void):()=>void}
  splash:{onStatus(fn:(status:{text:string;percent:number|null})=>void):()=>void}
- update:{onAvailable(fn:(u:{version:string})=>void):()=>void;onRequest(fn:()=>void):()=>void;onReady(fn:(u:{version:string})=>void):()=>void;tokenStatus():Promise<{set:boolean}>;setToken(token:string|null):Promise<{ok:boolean;error?:'invalid_token'|'no_access'|'network'|'no_encryption'}>}
+ update:{onAvailable(fn:(u:{version:string})=>void):()=>void;onRequest(fn:()=>void):()=>void;onReady(fn:(u:{version:string})=>void):()=>void}
  about:{info():Promise<AppInfo>;openLogs():Promise<void>}
  installUpdate():Promise<{ok:boolean;error?:string}>
  window(action:'minimize'|'maximize'|'close'):Promise<void>

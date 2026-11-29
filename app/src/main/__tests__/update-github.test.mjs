@@ -49,9 +49,9 @@ class FakeFetch {
     return handler
   }
 
-  hasAuthHeader(token) {
-    return this.calls.every(call => 
-      call.options?.headers?.Authorization === `Bearer ${token}`
+  anyAuthHeader() {
+    return this.calls.some(call => 
+      call.options?.headers?.Authorization !== undefined
     )
   }
 
@@ -97,11 +97,11 @@ describe('syncFromGitHub', () => {
       })
     })
 
-    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     
     expect(result).toBeNull()
     expect(fakeFetch.calls).toHaveLength(1)
-    expect(fakeFetch.hasAuthHeader('test-token')).toBe(true)
+    expect(fakeFetch.anyAuthHeader()).toBe(false)
     
     const files = await readdir(cacheDir)
     expect(files).toHaveLength(0)
@@ -152,10 +152,10 @@ describe('syncFromGitHub', () => {
       arrayBuffer: async () => patchZipData
     })
 
-    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'my-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     
     expect(result).toEqual({ version: '0.6.0' })
-    expect(fakeFetch.hasAuthHeader('my-token')).toBe(true)
+    expect(fakeFetch.anyAuthHeader()).toBe(false)
     
     // Files saved with canonical space names
     const files = await readdir(cacheDir)
@@ -213,7 +213,7 @@ describe('syncFromGitHub', () => {
     })
 
     // Different electron version (29.0.0 vs 28.0.0 in manifest)
-    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '29.0.0', fakeFetch.fetch)
+    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '29.0.0', fakeFetch.fetch)
     
     expect(result).toEqual({ version: '0.6.0' })
     
@@ -295,7 +295,7 @@ describe('syncFromGitHub', () => {
       arrayBuffer: async () => installerData
     })
 
-    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '29.0.0', fakeFetch.fetch)
+    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '29.0.0', fakeFetch.fetch)
     
     // Should return the older release version that has the installer
     expect(result).toEqual({ version: '0.6.0' })
@@ -331,7 +331,7 @@ describe('syncFromGitHub', () => {
       arrayBuffer: async () => installerData
     })
 
-    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     
     expect(result).toBeNull()
     
@@ -352,7 +352,7 @@ describe('syncFromGitHub', () => {
       })
     })
 
-    let result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    let result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     expect(result).toBeNull()
 
     fakeFetch.reset()
@@ -376,7 +376,7 @@ describe('syncFromGitHub', () => {
       text: async () => sumsData
     })
 
-    result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     expect(result).toBeNull()
   })
 
@@ -387,7 +387,7 @@ describe('syncFromGitHub', () => {
       status: 401
     })
 
-    let result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    let result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     expect(result).toBeNull()
 
     fakeFetch.reset()
@@ -398,7 +398,7 @@ describe('syncFromGitHub', () => {
       status: 404
     })
 
-    result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     expect(result).toBeNull()
 
     fakeFetch.reset()
@@ -408,13 +408,11 @@ describe('syncFromGitHub', () => {
       throw new Error('Network error: ECONNREFUSED')
     })
 
-    result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     expect(result).toBeNull()
   })
 
-  it('8. every request carries Authorization header and token never appears in errors or logs', async () => {
-    const SECRET_TOKEN = 'fake-token-SENTINEL-7f3a1234567890abcdefghijklmnopqrstuvwxyz'
-    
+  it('8. no request carries an Authorization header', async () => {
     const installerData = Buffer.from('fake installer')
     const sumsData = `${sha256(installerData)}  Iris HQ-0.6.0-x64.exe\n`
 
@@ -439,38 +437,22 @@ describe('syncFromGitHub', () => {
       arrayBuffer: async () => installerData
     })
 
-    await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', SECRET_TOKEN, resourcesDir, '28.0.0', fakeFetch.fetch)
+    await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     
-    // Verify all requests have auth header
-    expect(fakeFetch.hasAuthHeader(SECRET_TOKEN)).toBe(true)
-    
-    // Verify token never appears in console logs
-    const allLogs = [
-      ...console.log.mock.calls.flat(),
-      ...console.error.mock.calls.flat(),
-      ...console.warn.mock.calls.flat()
-    ].join(' ')
-    
-    expect(allLogs).not.toContain(SECRET_TOKEN)
-    expect(allLogs).not.toContain('SENTINEL-7f3a')
+    // Verify no requests have auth header
+    expect(fakeFetch.anyAuthHeader()).toBe(false)
 
-    // Test that token doesn't leak in error scenario either
+    // Test that no auth header is sent in error scenario either
     fakeFetch.reset()
-    vi.clearAllMocks()
 
     fakeFetch.setResponse(`https://api.github.com/repos/${TEST_REPO}/releases/latest`, () => {
       throw new Error('Network failure')
     })
 
-    await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', SECRET_TOKEN, resourcesDir, '28.0.0', fakeFetch.fetch)
+    await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     
-    const errorLogs = [
-      ...console.log.mock.calls.flat(),
-      ...console.error.mock.calls.flat(),
-      ...console.warn.mock.calls.flat()
-    ].join(' ')
-    
-    expect(errorLogs).not.toContain(SECRET_TOKEN)
+    // Still no auth header even on error
+    expect(fakeFetch.anyAuthHeader()).toBe(false)
   })
 
   it('9. already-downloaded valid file is not downloaded again', async () => {
@@ -504,7 +486,7 @@ describe('syncFromGitHub', () => {
       }
     })
 
-    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     
     expect(result).toEqual({ version: '0.6.0' })
     
@@ -545,10 +527,10 @@ describe('syncFromGitHub', () => {
       arrayBuffer: async () => installerData
     })
 
-    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     
     expect(result).toEqual({ version: '0.6.0' })
-    
+
     const files = await readdir(cacheDir)
     
     // Old versions should be removed
@@ -564,14 +546,14 @@ describe('syncFromGitHub', () => {
 
   it('11. returns null immediately when repo is empty, fetchImpl never called', async () => {
     // Empty string repo
-    let result = await syncFromGitHub('', cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    let result = await syncFromGitHub('', cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     expect(result).toBeNull()
     expect(fakeFetch.calls).toHaveLength(0)
 
     fakeFetch.reset()
 
     // Whitespace-only repo
-    result = await syncFromGitHub('   ', cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    result = await syncFromGitHub('   ', cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     expect(result).toBeNull()
     expect(fakeFetch.calls).toHaveLength(0)
   })
@@ -603,7 +585,7 @@ describe('syncFromGitHub', () => {
       arrayBuffer: async () => installerData
     })
 
-    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', 'test-token', resourcesDir, '28.0.0', fakeFetch.fetch)
+    const result = await syncFromGitHub(TEST_REPO, cacheDir, '0.5.0', resourcesDir, '28.0.0', fakeFetch.fetch)
     
     expect(result).toEqual({ version: '0.6.0' })
     

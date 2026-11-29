@@ -169,7 +169,6 @@ export async function syncFromGitHub(
   repo: string,
   cacheDir: string,
   current: string,
-  token: string,
   resourcesPath?: string,
   electronVersion?: string,
   fetchImpl: typeof fetch = fetch
@@ -177,7 +176,6 @@ export async function syncFromGitHub(
   const repoSlug = repo.trim()
   if (!repoSlug) return null
   const headers = {
-    'Authorization': `Bearer ${token}`,
     'Accept': 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
     'User-Agent': 'iris-hq-updater'

@@ -1,4 +1,4 @@
-import {app,BrowserWindow,dialog,ipcMain,Menu,nativeImage,safeStorage,shell,Tray, type IpcMainInvokeEvent} from 'electron'
+import {app,BrowserWindow,dialog,ipcMain,Menu,nativeImage,shell,Tray, type IpcMainInvokeEvent} from 'electron'
 import {copyFile,mkdir,readFile,realpath,writeFile,unlink,stat} from 'node:fs/promises'
 import {createReadStream,createWriteStream,existsSync,readdirSync,readFileSync,watch} from 'node:fs'
 import {basename,dirname,join,resolve} from 'node:path'
@@ -188,17 +188,16 @@ async function start(){
  handler('about:openLogs',async()=>{const dir=crashlog.logDir();if(dir)await shell.openPath(dir)});
  // Update: check both local releaseDir and GitHub cacheDir
  const releaseDir=join(location,'iris-hq','release'),cacheDir=join(app.getPath('userData'),'update-cache')
- const getStoredToken=async():Promise<string|null>=>{const p=join(app.getPath('userData'),'update-token.bin');try{return safeStorage.decryptString(await readFile(p))}catch{return null}}
  const pickBoth=async()=>{const[localU,cacheU]=await Promise.all([findUpdate(releaseDir,app.getVersion(),process.resourcesPath,process.versions.electron).catch(()=>null),findUpdate(cacheDir,app.getVersion(),process.resourcesPath,process.versions.electron).catch(()=>null)]);const u=!localU?cacheU:!cacheU?localU:compareVersions(localU.version,cacheU.version)>0?localU:cacheU;return{u,cacheU}}
  const announceUpdate=async()=>{if(!app.isPackaged)return;const{u,cacheU}=await pickBoth();const v=u?.version??null;const ready=u===cacheU&&!!cacheU
   if(v!==updateVersion){updateVersion=v;tray?.setContextMenu(trayMenu());if(v){windowSend('update:available',{version:v});if(ready)windowSend('update:ready',{version:v})}}}
  let updateTimer:ReturnType<typeof setTimeout>|null=null,syncRunning=false
- const runGitHubSync=async()=>{if(syncRunning||!app.isPackaged||!__UPDATE_REPO__)return;const token=await getStoredToken();if(!token)return;syncRunning=true;try{const r=await syncFromGitHub(__UPDATE_REPO__,cacheDir,app.getVersion(),token,process.resourcesPath,process.versions.electron);if(r){updateVersion=r.version;tray?.setContextMenu(trayMenu());windowSend('update:available',{version:r.version});windowSend('update:ready',{version:r.version})}}catch{}finally{syncRunning=false}}
+ const runGitHubSync=async()=>{if(syncRunning||!app.isPackaged||!__UPDATE_REPO__)return;syncRunning=true;try{const r=await syncFromGitHub(__UPDATE_REPO__,cacheDir,app.getVersion(),process.resourcesPath,process.versions.electron);if(r){updateVersion=r.version;tray?.setContextMenu(trayMenu());windowSend('update:available',{version:r.version});windowSend('update:ready',{version:r.version})}}catch{}finally{syncRunning=false}}
  try{watch(releaseDir,()=>{if(updateTimer)clearTimeout(updateTimer);updateTimer=setTimeout(()=>void announceUpdate(),2500)})}catch{/* no build folder */}
+ // Delete old token file on startup (packaged only)
+ if(app.isPackaged)void unlink(join(app.getPath('userData'),'update-token.bin')).catch(()=>{})
  void announceUpdate();if(app.isPackaged)setTimeout(()=>void runGitHubSync(),20000);if(app.isPackaged)setInterval(()=>void runGitHubSync(),14400000)
  handler('app:checkUpdate',async()=>{if(!app.isPackaged)return{current:app.getVersion(),available:null,ready:false};const{u,cacheU}=await pickBoth();return{current:app.getVersion(),available:u?.version??null,ready:u===cacheU&&!!cacheU}})
- handler('update:tokenStatus',async()=>({set:!!(await getStoredToken())}))
- handler('update:setToken',async(_e,token)=>{if(token===null){try{await unlink(join(app.getPath('userData'),'update-token.bin'))}catch{};return{ok:true}};if(!__UPDATE_REPO__)return{ok:false,error:'no_access'};const t=String(token).trim();if(!safeStorage.isEncryptionAvailable())return{ok:false,error:'no_encryption'};try{const res=await fetch(`https://api.github.com/repos/${__UPDATE_REPO__}`,{headers:{'Authorization':`Bearer ${t}`,'User-Agent':'iris-hq-updater'}});if(res.status===401)return{ok:false,error:'invalid_token'};if(res.status===403||res.status===404)return{ok:false,error:'no_access'};if(!res.ok)return{ok:false,error:'network'};await writeFile(join(app.getPath('userData'),'update-token.bin'),safeStorage.encryptString(t));void runGitHubSync();return{ok:true}}catch{return{ok:false,error:'network'}}})
  handler('app:installUpdate',async()=>{if(!app.isPackaged)return {ok:false,error:'not_installed'};const{u}=await pickBoth();if(!u)return {ok:false,error:'no_update'}
   if(!await confirmUpdate(u.version))return {ok:false,error:'cancelled'}
   // 1) "Κατεβάζω την ενημέρωση" with real progress: copy the update artifact (patch or installer) into the workspace update folder.

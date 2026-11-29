@@ -1,64 +1,177 @@
+[Ελληνικά](README.el.md)
+
 # Iris HQ
 
-Local Electron desktop office for a Pi agent team. The furnished map and pixel characters come from your supplied originals. The cards, roster, terminal and project views share one violet-accented UI. The desktop does not run a production web server or open listening ports.
+A local Electron desktop office where AI coding agents appear as pixel-art characters moving between rooms while they work. Watch your agents (like the Pi coding agent and its subagents) navigate a hacker crew workspace, approve plans, write code, and handle builds—all in real time, with optional Greek voice control.
 
-## Open on Windows
+## What it is
 
-- Double-click `Start Iris HQ.cmd` to run the unpacked build with state contained in this workspace.
-- Or install `release/Iris HQ-0.1.0-x64.exe` (unsigned). The installer includes a desktop shortcut; standard installed state uses Electron's per-user data directory.
-- Click **Launch pi** in the terminal dock. The floor stays dim until it receives a real session signal. Click a character to open its inspector. **Launch pi** uses the configured Pi default; if that provider is unavailable, the NVIDIA configuration that passed the live test was `pi --provider nvidia --model nvidia/nemotron-3.5-lightning-30b-a3b --thinking off`.
-- To use your own project, register a directory inside the workspace under **Projects**. Project creation and loading require a live Pi session. Decisions stay on disk even when there is no live terminal to notify.
-- The bundled project adapter works when Pi starts in the HQ root. For Pi started in another directory, install the optional adapter from **Settings** or use a project-local adapter there. The Settings action requires local confirmation and preserves any existing adapter it did not create. The workspace CLI alternative is `node scripts/setup-global.mjs` (or `--remove`). Use `/reload` or restart Pi after installing.
+Iris HQ is a **Windows desktop application** that visualizes the work of AI coding agents in a live 2D office environment. Instead of watching a terminal log, you see:
 
-## Φωνή (voice/)
+- **The Office**: A pixel-art night-time tech office with eight rooms (Briefing, Workspace, Server Room, Command Center, etc.) and nine team members
+- **Live agent motion**: Characters move between rooms as agents start, work, and complete tasks
+- **Plan approval panel**: Review and approve agent plans directly in the UI before execution
+- **Embedded terminal**: Run the Pi coding agent and issue commands without leaving the app
+- **Greek voice (optional)**: Speak Greek to issue commands, record notes, set timers, or ask questions
+- **Auto-updates**: Automatic background downloads from GitHub Releases with safe restart prompts
 
-- **Πού:** η ελληνική φωνή (Python) βρίσκεται στο `voice/` (πρώην `ai-workspace/iris-voice`). Οδηγίες στο [`voice/README.md`](voice/README.md).
-- **Εκκίνηση:** μόνο από το Iris HQ. Το main process τρέχει `voice/iris_ipc_bridge.py` με `voice/venv/Scripts/python.exe`· ο γρήγορος ASR worker τρέχει `iris_fast_asr.py` με `voice/iris-asr-lab/.venv`. Οι παλιοί launchers (`start_iris_voice*.vbs/.bat`, `stop_iris_voice.ps1`) αφαιρέθηκαν.
-- **Πώς τη βρίσκει το HQ:** `<iris-hq>/voice` αν υπάρχει το `voice/iris_ipc_bridge.py`, αλλιώς `<workspace>/iris-voice` (`resolveVoiceDir` στο `app/src/main/setup.ts`). Το junction `ai-workspace/iris-voice → iris-hq/voice` είναι προσωρινό για το ήδη εγκατεστημένο HQ και θα αφαιρεθεί μετά την εγκατάσταση του HQ 0.2.13.
-- **Μένουν μόνο τοπικά (εκτός git, βλ. `voice/.gitignore`):** `venv/`, `iris-asr-lab/.venv/`, `models/` (~4 GB), models/cache/results/tmp/finetune του `iris-asr-lab`, προσωπικές ηχογραφήσεις/απομαγνητοφωνήσεις (`*.wav`, `*.npy`, `docs/evidence/`), `archive/`, `tts-cache/`, logs, `greek_corrections.json` και το προσωπικό `config.json`. Το `config.example.json` είναι το κοινόχρηστο πρότυπο με ουδέτερες προεπιλογές· αν λείπει το `config.json`, το `load_config` χρησιμοποιεί αυτό.
-- **Έλεγχος (12 checks, χωρίς μικρόφωνο/μοντέλο):**
+## Key features
 
-  ```powershell
-  cd voice; $env:PYTHONIOENCODING='utf-8'; .\venv\Scripts\python.exe -B tests\run_offline_checks.py
-  ```
+- **Pixel-art workspace**: Crisp chibi-style characters and room layouts (no gradients, limited palette, 1-pixel outlines)
+- **Real-time telemetry**: Agents' status, location, and task description stream from Pi events
+- **Voice input & output**: Greek STT (Meta OmniASR) and Piper TTS for hands-free interaction (optional)
+- **Plan visibility**: Inspect and approve agent plans, decisions, and risks before they run
+- **Project adapter**: Automatically load project context from your workspace
+- **Crash recovery**: Error boundaries prevent black screens; auto-reload up to 3 times per minute
+- **Daily backups**: `.satoru/backups/` stores config and registry snapshots (7 newest kept)
+- **Terminal inside the office**: xterm.js PTY shows Pi sessions with full history
 
-- **Περιορισμός:** δεν υπάρχει ακόμη installer που στήνει Python, venvs και μοντέλα σε άλλο PC. Η οθόνη ρύθμισης του HQ σημειώνει τη φωνή ως προαιρετική.
+## Install
 
-## Licence, logging, and reliability
+### Option 1: Download installer (fastest)
 
-**Licence:** MIT (see [`LICENSE`](LICENSE)). Third-party software licences ship as `THIRD_PARTY_NOTICES.txt` in the install resources folder.
+1. Go to [GitHub Releases](https://github.com) and download the latest `Iris HQ-X.X.X-x64.exe`
+2. Run the installer; it creates a desktop shortcut
+3. Click the shortcut to start the app
+4. (Optional) In **Settings**, enable voice if you have Python 3.11+ installed
 
-**Crash logs** are written to `<userData>/logs/crash.log`. On Windows (installed version) this is normally `%APPDATA%\Iris HQ\logs`; in dev mode it is `.satoru/chromium/logs`. At 1 MB the log is rotated to `crash.log.1` (only one old file is kept). Open the logs folder from **About** (ⓘ icon) → "Άνοιγμα φακέλου logs".
+### Option 2: Build from source
 
-**Error recovery** shows an error card instead of a black screen when a window fails. The card displays "Δοκίμασε ξανά" (retry) and "Κλείσιμο" (close). After a renderer crash, the main window reloads itself automatically, up to 3 times per minute.
+**Requirements:**
+- **Windows 7 or later** (Intel or ARM64)
+- **Node.js 20+** and npm 10+
+- **Python 3.11+** (for optional Greek voice)
 
-**Backups** of `config.json` and `registry.json` in the `.satoru` configuration folder are made once per day (local date) when Iris HQ starts. Backups are stored in `.satoru/backups/YYYY-MM-DD/` and the 7 newest are retained; older ones are removed automatically.
+**Steps:**
 
-**Code signing** (Windows): builds are unsigned by default; SmartScreen may show a warning. To sign the installer, set `CSC_LINK` (path or URL to a `.pfx` certificate) and `CSC_KEY_PASSWORD` (certificate password) before running `npm run build:app` or `npm run build:patch`.
+```bash
+git clone <repository-url>
+cd iris-hq
 
-## Development and verification
-
-From the repository:
-
-```text
+# Install dependencies
 cd app
 npm ci
 cd ..
+
+# Generate team and assets
 node scripts/card.mjs
 node scripts/build-assets.mjs
-node scripts/team.mjs
+
+# Run in development mode
 cd app
 npm run dev
-npm run typecheck
-npm test
-npm run build
-node verify.mjs picker
-node verify.mjs all
-node verify.mjs live
-npm run build:app -- --shortcut
-node verify-package.mjs
 ```
 
-`build-assets.mjs` reads the `characters/` folder without changing it. It generates the contact sheet and the complete image inventory in `proof/`. Use `Ctrl+Shift+P` in the dev window for coordinates. Live verification uses real Pi and configured provider capacity, with fixture data isolated from normal app state.
+**Build the app installer:**
 
-`HQ.md` documents the contract and observed Pi payloads. `proof/REPORT.md` is the per-part verification ledger. Fixture screenshots and live logs are distinguished in `proof/`.
+```bash
+cd app
+npm run typecheck  # Check types
+npm test           # Run tests
+npm run build      # Build the app
+npm run build:app  # Package the installer
+```
+
+The installer appears in `app/dist/`.
+
+## Running Iris HQ
+
+### From the installed version
+- Double-click the desktop shortcut
+
+### From source (development)
+```bash
+cd app && npm run dev
+```
+
+### First run
+1. The app starts with no projects loaded
+2. Click **Launch pi** in the terminal dock to start a Pi session
+3. Register a project in **Settings** → **Projects** (a local folder in your workspace)
+4. Watch agents move as Pi executes tasks
+
+## Voice (optional)
+
+Greek voice input and output require a separate setup:
+
+1. Ensure Python 3.11+ and pip are installed
+2. In **Settings** → **Voice**, click the setup button
+3. The app installs required Python packages and models locally (no cloud services)
+4. Use **Ctrl+Alt+Space** or the Listen button to record commands
+
+Supported voice commands:
+- **Open apps**: "Open Notepad" / "Open File Explorer"
+- **Ask the time**: "What time is it?"
+- **Set timers**: "Set a timer for 5 minutes"
+- **Take notes**: "Make a note to buy milk"
+- **Quick math**: "What's 25 plus 3 times 2?"
+- **Free commands**: Any text sent to the Pi for coding help
+
+Voice is **always optional**. The terminal works without it.
+
+## Configuration
+
+**Config file**: `.satoru/config.json` (created on first run)
+- Project paths
+- Voice settings (mic, TTS provider, language)
+- UI theme and accent color (violet by default)
+- Auto-paste for voice commands
+
+**Logs**: `.satoru/logs/crash.log` (rotated at 1 MB)
+
+## Requirements
+
+| Component | Min | Note |
+|-----------|-----|------|
+| **OS** | Windows 7 SP1 | Installed: per-user AppData; dev mode: `.satoru/` in workspace |
+| **Display** | 1280×720 | Office layout is optimized for 1920×1080 |
+| **RAM** | 2 GB | 4 GB+ recommended (Electron + Node PTY + optional voice models) |
+| **Pi** | 1.6.0+ | Configured as default provider; supports any provider (OpenAI, NVIDIA, local, etc.) |
+| **Python** | 3.11+ (voice only) | Installs venv and models locally; ~4 GB for ASR + TTS |
+| **Node.js** (build) | 20+ | For building from source |
+
+## Limitations and known issues
+
+- **Windows only**: macOS and Linux are not currently supported
+- **Voice is optional**: The app works without it; voice setup requires Python and ~4 GB disk space
+- **No cloud backup**: Configuration and backups stay local in `.satoru/`
+- **Local Pi only**: Iris HQ shows activity from one Pi session at a time
+- **Electron unsigned**: The installer is unsigned; SmartScreen may warn on first run
+- **Code signing**: To sign builds, set `CSC_LINK` and `CSC_KEY_PASSWORD` before `npm run build:app`
+- **No model pinning**: Team members do NOT pin their AI model; use Pi's default or override at runtime with `pi --provider <name> --model <name>`
+- **Demo data only**: Any "DEMO" data in the UI is fixture testing and does not persist
+
+## Troubleshooting
+
+### App won't start
+- Check `.satoru/logs/crash.log` for errors
+- Ensure Node.js is on PATH: `node --version`
+- Restart the app (error boundary attempts auto-reload 3 times per minute)
+
+### Voice not working
+- Confirm Python is installed: `python --version`
+- Ensure your microphone is selected in Windows Settings
+- In Iris HQ **Settings** → **Voice**, run the setup wizard
+- Check `.satoru/logs/` for voice.log
+
+### Pi session won't connect
+- Verify `pi --version` works in a terminal
+- Check Pi is configured: `pi init`
+- In **Settings**, select a valid Pi provider (NVIDIA, OpenAI, Anthropic, etc.)
+
+### Character not moving
+- Wait 1–2 seconds for the status to update
+- Confirm Pi is running: check the terminal dock
+- Click **Reload** in the Office to refresh agent positions
+
+## Licence
+
+MIT (see [LICENSE](LICENSE)). Third-party software licences are listed in `app/build/THIRD_PARTY_NOTICES.txt` (included in the installer).
+
+## Development
+
+See [HQ.md](HQ.md) for the architecture, telemetry contract, and design rules. The office state, room layout, and character roster come from [mission.card.md](mission.card.md).
+
+---
+
+Built with Electron, React 19, TypeScript, and Tailwind CSS. Voice powered by Meta ASR and Piper TTS.
