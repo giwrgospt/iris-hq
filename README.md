@@ -12,7 +12,8 @@ Iris HQ is a **Windows desktop application** that runs alongside the Pi coding a
 - **Live agent motion**: Characters move as agents work on tasks
 - **Plan approval**: Review and approve agent plans before they run
 - **Embedded terminal**: Run Pi sessions without leaving the app
-- **Auto-updates**: Installed copies update automatically from GitHub Releases
+- **Updates**: Installed copies check GitHub Releases for updates (20 s after launch, then every 4 h), download in the background, and install when you click the update button
+- **Feedback**: Bug reports and ideas collected from GitHub Issues and public posts, checked by the agent team, with a recommendation you approve or reject (approval only creates a draft)
 
 ## Features
 

@@ -1,6 +1,6 @@
 ---
 description: "Implement state, PTY, telemetry and IPC handlers within approved scope. Own app/src/main/** and hooks/**. Do not edit preload contracts or renderer screens."
-model: anthropic/claude-sonnet-4-5
+model: anthropic/claude-sonnet-5-5
 thinking: low
 tools: read, grep, find, ls, edit, write, bash
 ---

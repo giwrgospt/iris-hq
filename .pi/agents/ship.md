@@ -1,6 +1,6 @@
 ---
 description: "Bump the version and ship releases: build:patch or build:app, confirm the artifacts, commit the release. Own app/package.json version, app/package-lock.json and release/**. Never edit product code."
-model: anthropic/claude-sonnet-4-5
+model: anthropic/claude-sonnet-5-5
 thinking: low
 tools: read, grep, find, ls, edit, write, bash
 ---

@@ -130,6 +130,17 @@ export type VoiceResponse =
 
 export type SetupItem={id:string;label:string;ok:boolean;required:boolean;fix:string}
 
+// Feedback contract
+export type FeedbackSource = 'reddit' | 'hn' | 'github'
+export type FeedbackKind = 'bug' | 'idea' | 'noise' | 'unclassified'
+export type FeedbackStatus = 'new' | 'triaged' | 'approved' | 'rejected'
+export type Recommendation = 'worth' | 'maybe' | 'no'
+export interface FeedbackVerdict { agent: string; verdict: 'reproduced' | 'not-reproduced' | 'worth' | 'maybe' | 'no' | 'info'; note: string; evidence?: string; at: string }
+export interface FeedbackItem { id: string; source: FeedbackSource; url: string; author: string; text: string; createdAt: string; postRef: string; kind: FeedbackKind; groupId?: string; verdicts: FeedbackVerdict[]; recommendation?: Recommendation; recommendationNote?: string; status: FeedbackStatus; decidedAt?: string; draftPath?: string }
+export interface FeedbackFile { version: 1; items: FeedbackItem[] }
+export interface FeedbackDecision { id: string; decision: 'approve' | 'reject'; target?: 'plan' | 'issue' }
+export interface FeedbackDecideResult { ok: boolean; item?: FeedbackItem; draftPath?: string; error?: string }
+
 export interface API {
  health():Promise<{ok:true}>
  checkSetup():Promise<SetupItem[]>
@@ -149,5 +160,6 @@ export interface API {
  timeline:{query(filter:LogQuery):Promise<{events:LogEvent[];next:LogCursor|null}>}
  globalExtension:{status():Promise<{path:string;installed:boolean;source:string|null}>;set(enabled:boolean):Promise<ActionResult>}
  voice:{onEvent(fn:(event:VoiceEvent)=>void):()=>void;startListening():Promise<void>;stopListening():Promise<void>;setMode(mode:VoiceMode):Promise<void>;setConfig(config:Partial<VoiceConfig>):Promise<VoiceConfig>;injectText(text:string):Promise<void>;speak(text:string):Promise<void>;stopSpeaking():Promise<void>;getStatus():Promise<VoiceStatus>;getState():Promise<VoiceState>;getAnnounce():Promise<boolean>;setAnnounce(on:boolean):Promise<boolean>;getChat():Promise<boolean>;setChat(on:boolean):Promise<boolean>;listTimers():Promise<{timers:TimerInfo[]}>;cancelTimer(id:number):Promise<{ok:boolean}>;listDevices():Promise<VoiceDevice[]>}
+ feedback:{list():Promise<FeedbackItem[]>;decide(decision:FeedbackDecision):Promise<FeedbackDecideResult>}
 }
 declare global {interface Window {api:API}}

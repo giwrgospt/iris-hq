@@ -1,6 +1,6 @@
 ---
 description: "Implement accessible renderer interactions and visual workflows. Own app/src/renderer/**. Do not change preload contracts, main process, PTY or telemetry."
-model: anthropic/claude-sonnet-4-5
+model: anthropic/claude-sonnet-5-5
 thinking: low
 tools: read, grep, find, ls, edit, write, bash
 ---
