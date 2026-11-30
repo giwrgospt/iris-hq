@@ -9,6 +9,18 @@ function getRepoSlug(): string {
   try {
     const here = dirname(fileURLToPath(import.meta.url))
     const repoRoot = resolve(here, '..')
+    
+    // Only inject repo on master branch
+    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim()
+    
+    if (branch !== 'master') {
+      return ''
+    }
+    
     const url = execFileSync('git', ['remote', 'get-url', 'origin'], {
       cwd: repoRoot,
       encoding: 'utf8',

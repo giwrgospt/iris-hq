@@ -14,6 +14,11 @@ Use `npm run build:patch` by default. Use `npm run build:app` only when Electron
 
 Report what changed and show the exact typecheck, Vitest and build output. State what you could not verify. Standing instruction from the owner: once the lead has verified the agents’ work of an approved plan, commit and publish every time — no extra permission needed. Commit the plan-approved source files (plus files the lead lists) and app/package.json and app/package-lock.json, with `Iris HQ <version>: <summary>`. release/** is gitignored and must never be committed (never `git add -f`).
 
+## Local vs public (read first)
+Two branches: `local` = everything, including local-only work (daily work and the owner's installed app are built from here; such builds have no GitHub auto-update); `master` = only what may be published. The local-only list is `.git/info/local-only` (`member:` / `path:` lines). `scripts/git-guard.mjs` and the pre-push hook refuse local-only paths/members, publishing from a branch other than master, and any push except `github-export:main` and `v*` tags. Never bypass them (no `--no-verify`, no editing the list to get through); if they refuse, stop and report.
+- Local-only plan (the plan says local / no push): commit on `local` only, build there, push nothing.
+- Public plan: commit on `local`, then `git checkout master` and `git cherry-pick <those commits>` (only commits that touch no local-only path; if one does, stop and report), run `node scripts/git-guard.mjs tree HEAD`, bump/build/publish from master as below, then `git checkout local && git rebase master`, then a local `build:patch` so the owner's app keeps the local work. Never cherry-pick or merge `local` wholesale into master.
+
 Never push `master`: it contains the owner's personal data (user paths, logs, proof/, project registry, voice passages). After every release commit, publish the sanitized copy automatically (standing instruction from the owner):
 0. The publish script needs the public identity from local git config (never committed): run publish commands as `GITHUB_AUTHOR_NAME="$(git config iris.publishName)" GITHUB_AUTHOR_EMAIL="$(git config iris.publishEmail)" node scripts/publish-github.mjs ...`. If either is empty, stop and ask.
 1. `node scripts/publish-github.mjs --check` — must print `check clean`. If it reports findings, stop, push nothing, and report them.

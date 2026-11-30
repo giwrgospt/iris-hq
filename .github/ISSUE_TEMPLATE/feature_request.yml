@@ -1,0 +1,58 @@
+name: "Idea / Πρόταση"
+description: "Suggest a feature or improvement / Προτείνετε μια λειτουργία ή βελτίωση"
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have a great idea? Share it with us! / Έχετε μια υπέροχη ιδέα; Μοιραστείτε τη μαζί μας!
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Problem or need / Πρόβλημα ή ανάγκη"
+      description: "What's the gap or pain point? / Ποιο είναι το κενό ή το πρόβλημα;"
+      placeholder: "It would be nice if..."
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Proposed idea / Προτεινόμενη ιδέα"
+      description: "What would you like us to build? / Τι θα θέλατε να κατασκευάσουμε;"
+      placeholder: "The office could..."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area / Περιοχή"
+      description: "Which part of Iris HQ is this for? / Ποιο μέρος του Iris HQ αφορά;"
+      options:
+        - "Install / first run / Εγκατάσταση / πρώτη εκκίνηση"
+        - "Terminal / Pi / Τερματικό / Pi"
+        - "Office / agents / Γραφείο / agents"
+        - "Plan approvals / Έγκριση σχεδίου"
+        - "Voice (experimental) / Φωνή (πειραματική)"
+        - "Updates / Ενημερώσεις"
+        - "Other / Άλλο"
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternatives / Εναλλακτικές"
+      description: "Any other approaches you've considered? / Άλλες προσεγγίσεις που έχετε σκεφτεί;"
+      placeholder: "We could also..."
+
+  - type: dropdown
+    id: help_test
+    attributes:
+      label: "Would you help test it? / Θα βοηθούσατε στη δοκιμή;"
+      description: "If we build this, would you be willing to test? / Αν το κατασκευάσουμε, θα ήσασταν διατεθειμένοι να το δοκιμάσετε;"
+      options:
+        - "Yes / Ναι"
+        - "No / Όχι"
+        - "Maybe, ask me / Ίσως, ρωτήστε με"

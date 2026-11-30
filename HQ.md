@@ -31,3 +31,17 @@ Top-down 4:3 office with room keys briefing, meeting, approval, workspace, comma
 
 ## RULES
 Write JSON atomically (temporary file, then rename); parse ISO-8601 timestamps as dates before comparing. Redact secrets before recording text. Use enabled context isolation, disabled Node integration and validated typed IPC; never expose raw IPC. Verify changes against tests, typecheck and/or build. Never commit unless instructed.
+
+## Τοπικά και δημόσια
+
+`master` = published to GitHub. `local` = `master` + local-only commits (e.g. team member who works offline). Daily work and built app come from `local`.
+
+Local-only paths and members live in `.git/info/local-only` (not tracked, never pushed). Format: `member: <name>` and `path: <repo-relative path>` (trailing `/` = folder); `#` comments. Tests read `IRIS_LOCAL_ONLY`.
+
+Guard `scripts/git-guard.mjs` enforces the barrier. `node scripts/git-guard.mjs tree <ref>` checks a commit tree; pre-push mode runs automatically. It rejects: local paths, local member names in the Mission Card / `card.generated.json` / `officeAssets.ts`, pushes from non-`master`, and any push except `github-export` → `main` (and `v*` tags). Called by `publish-github.mjs` and `release-github.mjs`; the pre-push hook is sourced from `scripts/git-hooks/pre-push` and installed to `.git/hooks/pre-push` (local machine only).
+
+Builds from `local` have no GitHub auto-update (empty update repo); a public release never replaces the app. They update only from local `release/` folder.
+
+**Flow:** public change → commit on `local` → cherry-pick to `master` → guard → publish → `git rebase master` on `local` → local build. Local-only change → only on `local`, never pushed.
+
+**If the guard refuses:** do not `--no-verify`. Split the commit or move the file to the local list.

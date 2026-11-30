@@ -1,0 +1,84 @@
+name: "Bug report / Αναφορά σφάλματος"
+description: "Report a bug you found / Αναφέρετε ένα σφάλμα που βρήκατε"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! / Ευχαριστούμε που αναφέρετε ένα σφάλμα!
+
+  - type: input
+    id: iris_version
+    attributes:
+      label: "Iris HQ version / Έκδοση Iris HQ"
+      description: "Find this in the About window / Βρείτε το στο παράθυρο About"
+      placeholder: "v0.5.1"
+    validations:
+      required: true
+
+  - type: input
+    id: windows_version
+    attributes:
+      label: "Windows version / Έκδοση Windows"
+      description: "e.g. Windows 10 22H2, Windows 11 23H2 / π.χ. Windows 10 22H2, Windows 11 23H2"
+      placeholder: "Windows 11 23H2"
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area / Περιοχή"
+      description: "Which part of Iris HQ is this about? / Ποιο μέρος του Iris HQ αφορά;"
+      options:
+        - "Install / first run / Εγκατάσταση / πρώτη εκκίνηση"
+        - "Terminal / Pi / Τερματικό / Pi"
+        - "Office / agents / Γραφείο / agents"
+        - "Plan approvals / Έγκριση σχεδίου"
+        - "Voice (experimental) / Φωνή (πειραματική)"
+        - "Updates / Ενημερώσεις"
+        - "Other / Άλλο"
+    validations:
+      required: false
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: "What happened? / Τι συνέβη;"
+      description: "Describe the bug clearly / Περιγράψτε το σφάλμα με σαφήνεια"
+      placeholder: "The office characters disappeared when I..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps_to_reproduce
+    attributes:
+      label: "Steps to reproduce / Βήματα για αναπαραγωγή"
+      description: "How can we reproduce the bug? / Πώς μπορούμε να αναπαράγουμε το σφάλμα;"
+      placeholder: |
+        1. Open the terminal
+        2. Type...
+        3. Notice...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: "Expected behavior / Αναμενόμενη συμπεριφορά"
+      description: "What should happen instead? / Τι θα έπρεπε να συμβεί αντί αυτού;"
+      placeholder: "The office should display normally"
+
+  - type: textarea
+    id: logs_screenshots
+    attributes:
+      label: "Logs or screenshots / Αρχεία καταγραφής ή στιγμιότυπα"
+      description: "Paste crash logs here (from About → Open logs, please remove personal info) or attach screenshots / Επικολλήστε τα αρχεία καταγραφής εδώ (από About → Open logs, παρακαλώ αφαιρέστε τα προσωπικά δεδομένα) ή επισυνάψτε στιγμιότυπα"
+      placeholder: "Paste logs here / Επικολλήστε τα αρχεία καταγραφής εδώ"
+
+  - type: checkboxes
+    id: existing_issues
+    attributes:
+      label: "Issue checklist / Λίστα ελέγχου θεμάτων"
+      options:
+        - label: "I searched existing issues / Έψαξα τα υπάρχοντα issues"
+          required: true

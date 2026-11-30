@@ -1,8 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { createReadStream, readFileSync, readdirSync, statSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { platform } from 'node:process'
+import { readLocalOnly, checkBranch, checkTree } from './git-guard.mjs'
 
 // Publishes the built artifacts of the current version as a GitHub Release
 // of the private repo (derived from git remote) for auto-update.
@@ -29,6 +32,21 @@ const USER_PATH = /(?:[a-z]:|\/c)(\\+|\/+)Users\1GP(?!\w)/gi
 const LEFT_USER = /Users[\\/]+GP\b/gi
 // Greek name pattern with Unicode escapes (no literal name in source)
 const GREEK_NAME = /(?<![\p{L}\p{N}_])(?:\u0393\u03b9\u03ce\u03c1\u03b3|\u0393\u03b9\u03c9\u03c1\u03b3)(\u03bf\u03c2|\u03bf\u03c5|\u03bf|\u03b5)(?![\p{L}\p{N}_])/gu
+
+// ---- git-guard: verify branch and HEAD before any network call ----
+const localOnly = readLocalOnly(root)
+const branchFinding = checkBranch(root)
+if (branchFinding) {
+  console.error(`git-guard: ${branchFinding}`)
+  process.exit(1)
+}
+const headFindings = checkTree(root, 'HEAD', localOnly)
+if (headFindings.length) {
+  console.error('git-guard findings in HEAD:')
+  for (const f of headFindings) console.error(`  ${f}`)
+  process.exit(1)
+}
+console.log('git-guard: HEAD clean')
 
 const clip = s => s.length > 40 ? s.slice(0, 40) + '…' : s
 const findings = []
@@ -146,6 +164,63 @@ if (findings.length) {
 }
 
 console.log('personal-data gate: clean')
+
+// ---- git-guard: check patch zip for local members ----
+/**
+ * Check a patch zip for local members in card.generated.json
+ * @param {string} zipPath - path to patch zip
+ * @param {{members: string[], paths: string[]}} localOnly - local-only config
+ * @returns {string | null} - error message or null if clean
+ */
+function checkPatchZip(zipPath, localOnly) {
+  if (!localOnly.members.length) return null
+  
+  const tempDir = mkdtempSync(join(tmpdir(), 'iris-patch-check-'))
+  let error = null
+  
+  try {
+    // Use Windows bsdtar on win32, fallback to 'tar' elsewhere
+    const tarCmd = platform === 'win32'
+      ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+      : 'tar'
+    
+    execFileSync(tarCmd, ['-xf', zipPath, '-C', tempDir], {
+      stdio: 'ignore'
+    })
+    
+    // Read card.generated.json from extracted files
+    const cardPath = join(tempDir, 'hq', 'app', 'src', 'renderer', 'src', 'card.generated.json')
+    const cardJson = readFileSync(cardPath, 'utf8')
+    const card = JSON.parse(cardJson)
+    
+    if (card.team && Array.isArray(card.team)) {
+      const memberSet = new Set(localOnly.members.map(m => m.toLowerCase()))
+      for (const member of card.team) {
+        if (member.name && memberSet.has(member.name.toLowerCase())) {
+          error = `git-guard: local member in patch zip card.generated.json: ${member.name}`
+          break
+        }
+      }
+    }
+  } catch (err) {
+    error = `cannot verify patch zip card.generated.json: ${err.message}`
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true })
+  }
+  
+  return error
+}
+
+const patchZipArtifact = artifacts.find(a => a.name === patchZip)
+if (patchZipArtifact) {
+  console.log('checking patch zip for local members...')
+  const patchError = checkPatchZip(patchZipArtifact.path, localOnly)
+  if (patchError) {
+    console.error(patchError)
+    process.exit(1)
+  }
+  console.log('patch zip: clean')
+}
 
 // ---- verify updater repo was injected ----
 const mainJs = join(root, 'app', 'out', 'main', 'index.js')
