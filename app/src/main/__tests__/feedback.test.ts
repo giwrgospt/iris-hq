@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, rm, writeFile, readFile, readdir, stat } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile, mkdir, readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { decideFeedback, isFeedbackDecision, readFeedback, feedbackPath } from '../feedback'
@@ -121,5 +121,38 @@ describe('decideFeedback', () => {
     await decideFeedback(dir, { id: 'github:1', decision: 'approve' }, now)
     const r: any = await decideFeedback(dir, { id: 'github:1', decision: 'reject' }, now)
     expect(r).toEqual({ ok: false, error: 'already decided' })
+  })
+})
+
+describe('decideFeedback approve atomicity', () => {
+  it('draft write failure leaves feedback.json byte-identical', async () => {
+    await seed([item()])
+    await writeFile(join(dir, 'feedback-drafts'), 'i am a file')
+    const before = await readFile(feedbackPath(dir), 'utf8')
+    const r = await decideFeedback(dir, { id: 'github:1', decision: 'approve' })
+    expect(r.ok).toBe(false)
+    expect(await readFile(feedbackPath(dir), 'utf8')).toBe(before)
+    const [it0] = await readFeedback(dir)
+    expect(it0.status).toBe('new')
+    expect(it0.draftPath).toBeNull()
+  })
+  it('draft path blocked by directory also fails without mutating', async () => {
+    await seed([item()])
+    await mkdir(join(dir, 'feedback-drafts', 'github_1.md'), { recursive: true })
+    const before = await readFile(feedbackPath(dir), 'utf8')
+    const r = await decideFeedback(dir, { id: 'github:1', decision: 'approve' })
+    expect(r.ok).toBe(false)
+    expect(await readFile(feedbackPath(dir), 'utf8')).toBe(before)
+  })
+  it('success persists approved + draftPath, draft exists, no tmp leftovers', async () => {
+    await seed([item()])
+    const r = await decideFeedback(dir, { id: 'github:1', decision: 'approve' })
+    expect(r.ok).toBe(true)
+    const saved = JSON.parse(await readFile(feedbackPath(dir), 'utf8'))
+    expect(saved.items[0].status).toBe('approved')
+    expect(saved.items[0].draftPath).toMatch(/^feedback-drafts\/.+\.md$/)
+    expect((await stat(join(dir, saved.items[0].draftPath))).isFile()).toBe(true)
+    const files = [...(await readdir(dir)), ...(await readdir(join(dir, 'feedback-drafts')))]
+    expect(files.filter(f => f.endsWith('.tmp'))).toEqual([])
   })
 })

@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readJson, writeJson } from '../../../hooks/state-lib.mjs'
 import type { FeedbackItem, FeedbackFile, FeedbackDecision, FeedbackDecideResult } from '../contracts'
@@ -205,10 +205,7 @@ export async function decideFeedback(
       return { ok: true, item }
     }
     
-    // Approve: update status AND create draft file
-    item.status = 'approved'
-    item.decidedAt = decidedAt
-    
+    // Approve: write draft first, then mutate + persist once
     // Determine target
     const target = decision.target || (item.kind === 'bug' ? 'issue' : 'plan')
     
@@ -224,16 +221,13 @@ export async function decideFeedback(
       ? createIssueDraft(item) 
       : createPlanDraft(item)
     
-    await writeJson(file, data)
+    const tmpPath = `${draftPath}.${process.pid}.tmp`
+    await writeFile(tmpPath, draftContent, 'utf8')
+    await rename(tmpPath, draftPath)
     
-    // Write draft as plain text, not JSON
-    const { writeFile } = await import('node:fs/promises')
-    await writeFile(draftPath, draftContent, 'utf8')
-    
-    // Store relative draft path in item
+    item.status = 'approved'
+    item.decidedAt = decidedAt
     item.draftPath = `feedback-drafts/${draftName}`
-    
-    // Write again with draftPath
     await writeJson(file, data)
     
     return { ok: true, item, draftPath: item.draftPath }

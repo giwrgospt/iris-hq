@@ -107,11 +107,11 @@ const scanExtraResources = () => {
     }
   } catch {}
   
-  // .pi/agents/*.md
+  // .pi/agents/*.md except local-only echo.md (same filter as package.mjs)
   try {
     const agentsDir = join(root, '.pi', 'agents')
     for (const f of readdirSync(agentsDir)) {
-      if (f.endsWith('.md')) scanExtra(join(agentsDir, f))
+      if (f.endsWith('.md') && f !== 'echo.md') scanExtra(join(agentsDir, f))
     }
   } catch {}
 }
