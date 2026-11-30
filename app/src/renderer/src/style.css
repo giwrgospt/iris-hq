@@ -17,35 +17,6 @@
 @media(max-width:1020px){.desktop{grid-template-columns:124px minmax(0,1fr)}.desktop.rail-collapsed{grid-template-columns:48px minmax(0,1fr)}.rail{padding-inline:6px}.office-view{padding-inline:9px}.brand small{display:none}.event-row{grid-template-columns:75px 72px 95px 95px 1fr}}
 @media(prefers-reduced-motion:reduce){.floor,.walker{transition-duration:0ms!important}.sprite,.bubble,.attention{animation:none!important}}
 
-/* Feedback screen */
-.feedback-counts{display:flex;gap:16px;font-size:12px;color:var(--muted)}
-.feedback-filters{display:flex;gap:12px;margin:0 0 12px}
-.feedback-filters label{margin:0;font-size:12px;display:flex;align-items:center;gap:6px}
-.feedback-filters select{font-size:12px;padding:4px 8px}
-.feedback-card{margin:0 0 10px}
-.feedback-header{display:flex;align-items:center;gap:7px;margin:0 0 8px;flex-wrap:wrap}
-.feedback-link{color:var(--teal);text-decoration:none;font-size:14px}
-.feedback-link:hover{color:#a4e5d1}
-.feedback-author{font-size:13px}
-.feedback-date{font-size:11px}
-.feedback-text{margin:0 0 8px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
-.feedback-text.clamped{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
-.feedback-expand{padding:3px 8px;font-size:11px;background:none;border:0;color:var(--teal);cursor:pointer}
-.feedback-expand:hover{color:#a4e5d1}
-.feedback-verdicts{margin:8px 0;border-top:1px solid var(--border);padding-top:8px}
-.verdict-row{display:flex;gap:7px;align-items:start;padding:4px 0;font-size:12px}
-.verdict-row + .verdict-row{border-top:1px solid #241d2e}
-.verdict-row strong{min-width:72px;flex:none}
-.verdict-row small{color:var(--muted);flex:1}
-.verdict-row code{margin-top:2px}
-.feedback-recommendation{display:flex;align-items:center;gap:7px;margin:8px 0;padding:6px 0;border-top:1px solid var(--border)}
-.feedback-recommendation small{color:var(--muted);font-size:12px}
-.feedback-actions{display:flex;gap:7px;align-items:center;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--border)}
-.feedback-target{margin:0!important;display:flex;align-items:center;gap:5px;font-size:12px}
-.feedback-target select{font-size:12px;padding:4px 7px}
-.feedback-decided{display:flex;align-items:center;gap:7px;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--border);font-size:12px}
-.feedback-decided code{margin-top:0}
-
 /* Iris voice presence (now in Office header) */
 .iris-badge{display:flex;gap:7px;align-items:center;margin:0;padding:5px 8px;border:1px solid #2a2a38;border-radius:6px;background:#14141c;color:inherit;text-align:left;cursor:pointer}
 .iris-badge:disabled{opacity:.55;cursor:default}

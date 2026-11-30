@@ -11,7 +11,6 @@ import {validateCoordinates} from '../renderer/src/office-model'
 import {createState,isSlug,readJson} from './state'
 import {createTerminals} from './terminal'
 import {createActions,within,oneLine,speakable,voiceKey,modelCommand,thinkCommand,slashCommand} from './actions'
-import {readFeedback,decideFeedback,isFeedbackDecision} from './feedback'
 import {createVoiceManager,type VoiceManager} from './voice'
 import {summarizeForSpeech} from './summary'
 import {findUpdate, syncFromGitHub, compareVersions} from './update'
@@ -238,9 +237,6 @@ async function start(){
  handler('state:get',()=>state.get());handler('state:getProject',(_e,s)=>state.getProject(slug(s)));handler('state:getRecentEvents',(_e,l)=>state.getRecentEvents(l===undefined?200:int(l,1,500)));handler('state:getTelemetryStatus',()=>state.getTelemetryStatus());handler('state:setActiveProject',(_e,s)=>state.setActiveProject(slug(s)))
  handler('timeline:query',(_e,q)=>state.query(logQuery(q)))
  handler('decisions:decidePlan',(_e,s,d,n)=>actions.decidePlan(slug(s),dec(d),str(n,800)));handler('decisions:decideApproval',(_e,s,id,d,n)=>actions.decideApproval(slug(s),str(id,100),dec(d),str(n,800)))
- const feedbackDir=async()=>{const {activeProject}=await state.get();return activeProject&&isSlug(activeProject)?join(stateDir,'projects',activeProject):null} // HQ data dir (same place as plan.json and scripts/feedback.mjs), not the project's code folder
- handler('feedback:list',async()=>{const d=await feedbackDir();return d?readFeedback(d):[]})
- handler('feedback:decide',async(_e,d)=>{if(!isFeedbackDecision(d))return {ok:false,error:'Invalid decision'};const dir=await feedbackDir();return dir?decideFeedback(dir,d):{ok:false,error:'No active project'}})
  handler('projects:list',()=>actions.list());handler('projects:load',(_e,s)=>actions.load(slug(s)));handler('projects:add',async(e,value)=>{try{const p=value===undefined?(await dialog.showOpenDialog(logs.get(e.sender.id)!,{defaultPath:location,properties:['openDirectory']})).filePaths[0]:str(value,1000);return p?await actions.add(p):{ok:false,error:'cancelled'}}catch{return {ok:false,error:'outside_workspace_or_missing'}}});handler('projects:new',async(_e,n,b)=>{try{return await actions.newProject(str(n,100),b===undefined?undefined:str(b,1000))}catch{return {ok:false,error:'cannot_create_project'}}})
  const pickerPath=join(repo,'app/src/renderer/src/office-coordinates.json');handler('coordinates:open',async(e)=>{if(app.isPackaged)throw Error('Dev only');const p=(await dialog.showOpenDialog(logs.get(e.sender.id)!,{defaultPath:pickerPath,filters:[{name:'Coordinates',extensions:['json']}],properties:['openFile']})).filePaths[0];if(!p)return null;const real=await realpath(p);if(!within(location,real)||(await stat(real)).size>120000)throw Error('Invalid coordinate file');const d=await readJson<unknown>(real,null);if(!validateCoordinates(d))throw Error('Invalid coordinates');return d})
  handler('coordinates:save',async(e,d)=>{if(app.isPackaged||!validateCoordinates(d))throw Error('Invalid coordinates');const p=(await dialog.showSaveDialog(logs.get(e.sender.id)!,{defaultPath:pickerPath,filters:[{name:'Coordinates',extensions:['json']}]})).filePath;if(!p)return null;const parent=await realpath(dirname(p));if(!within(location,parent)||!p.endsWith('.json'))throw Error('Save inside the workspace');await writeJson(p,d);return p})

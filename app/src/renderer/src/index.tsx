@@ -8,12 +8,11 @@ import Terminal,{emptyTerminal} from './Terminal'
 import Office from './screens/Office'
 import { VoicePanel } from './components/VoicePanel'
 import {Brief,DecisionModal,Decisions,Head,Projects,Tasks,Timeline,needs} from './screens/Boards'
-import Feedback from './screens/Feedback'
 import ErrorBoundary from './components/ErrorBoundary'
 import About from './components/About'
 import './style.css'
 import type {SetupItem} from '../../contracts'
-const tabs=['Office','Projects','Tasks','Decisions','Brief','Timeline','Feedback','Voice'] as const;type Tab=typeof tabs[number];const icons=['▦','◇','▤','⚑','⊙','≡','◈','🎙️'];
+const tabs=['Office','Projects','Tasks','Decisions','Brief','Timeline','Voice'] as const;type Tab=typeof tabs[number];const icons=['▦','◇','▤','⚑','⊙','≡','🎙️'];
 function ExtensionSettings(){const [settings,setSettings]=useState<{path:string;installed:boolean;source:string|null}|null>(null),[msg,say]=useState('');const load=()=>void window.api.globalExtension.status().then(setSettings,e=>say(String(e)));useEffect(load,[]);return <div className="view"><Head eyebrow="LOCAL INTEGRATION" title="Settings"/><SetupPanel/><section className="panel rich"><h2>Global Pi adapter</h2><p>Project telemetry is already discovered from this repo. Reload or restart Pi after installing or removing the optional global adapter.</p>{settings&&<><code>{settings.path}</code><details><summary>Preview exact extension source</summary><pre>{settings.source}</pre></details><button onClick={()=>void window.api.globalExtension.set(!settings.installed).then(r=>{say(r.ok?'Saved. Reload Pi to apply.':r.error??'No changes');load()},e=>say(String(e)))}>{settings.installed?'Remove adapter':'Install adapter…'}</button></>}{msg&&<p>{msg}</p>}</section></div>}
 // Startup check: a chip in the header when something required is missing; the list with fixes is in Settings.
 function useSetup(){const [items,setItems]=useState<SetupItem[]|null>(null);const check=()=>void window.api.checkSetup().then(setItems).catch(()=>{});useEffect(check,[]);return [items,check] as const}
@@ -47,7 +46,7 @@ function App(){const {board,projects,active,events,liveSession,error}=useMission
     {tab==='Office'&&<Office key={active??'none'} project={board} liveSession={liveSession} events={events} sweep={sweep}/>}
     {tab==='Projects'&&<Projects status={status} active={active} onNotice={flash}/>}{tab==='Tasks'&&<Tasks board={board}/>}
     {tab==='Decisions'&&<Decisions board={board} onPlan={()=>setDecision('plan')} onApproval={a=>setDecision(a.id)}/>}
-    {tab==='Brief'&&<Brief board={board} onPlan={()=>setDecision('plan')}/>}{tab==='Timeline'&&<Timeline projects={projects}/>}{tab==='Feedback'&&<Feedback/>}{tab==='Settings'&&<ExtensionSettings/>}
+    {tab==='Brief'&&<Brief board={board} onPlan={()=>setDecision('plan')}/>}{tab==='Timeline'&&<Timeline projects={projects}/>}{tab==='Settings'&&<ExtensionSettings/>}
     {tab==='Voice'&&<VoicePanel/>}
    </div></ErrorBoundary>
    <Terminal onStatus={setStatus}/></div>
