@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type {API, VoiceMode, VoiceConfig, FeedbackDecision, FeedbackPaste} from '../contracts'
+import type {API, AgentChoice, VoiceMode, VoiceConfig, FeedbackDecision, FeedbackPaste} from '../contracts'
 const call=(name:string)=>(...args:unknown[])=>ipcRenderer.invoke(name,...args)
 const listen=<T>(name:string)=>(fn:(v:T)=>void)=>{const listener=(_event:unknown,value:T)=>fn(value);ipcRenderer.on(name,listener);return ()=>{ipcRenderer.removeListener(name,listener)}}
 const api:API={
@@ -32,6 +32,7 @@ const api:API={
   listDevices:call('voice:listDevices'),
  },
  about:{info:call('about:info'),openLogs:call('about:openLogs')},
+ agent:{install:(choice:AgentChoice)=>call('agent:install')(choice)},
  prefs:{get:call('prefs:get'),set:(patch)=>call('prefs:set')(patch),onChange:listen('prefs:changed')},
  feedback:{list:call('feedback:list'),decide:(decision:FeedbackDecision)=>call('feedback:decide')(decision),add:(paste:FeedbackPaste)=>call('feedback:add')(paste)}
 }

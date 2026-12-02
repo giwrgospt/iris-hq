@@ -23,7 +23,7 @@ import {t,type Key} from './i18n'
 import {showToast} from './toast'
 import {spawn} from 'node:child_process'
 import {writeJson} from '../../../hooks/state-lib.mjs'
-import {cleanPrefsPatch,LANGS,type Decision,type Lang,type LogQuery,type Prefs,type VoiceEvent} from '../contracts'
+import {AGENTS,INSTALL_COMMANDS,cleanPrefsPatch,LANGS,type Decision,type Lang,type LogQuery,type Prefs,type VoiceEvent} from '../contracts'
 import * as crashlog from './crashlog'
 import {createRemote} from './remote'
 import {createMobile} from './mobile'
@@ -259,6 +259,7 @@ async function start(){
  handler('terminal:data',(_e,id,value)=>tty.data(sid(id),str(value,65536)));handler('terminal:resize',(_e,id,c,r)=>tty.resize(sid(id),int(c,2,400),int(r,2,200)))
  handler('terminal:kill',(_e,id)=>tty.kill(sid(id)));handler('terminal:clear',(_e,id)=>tty.clear(sid(id)));handler('terminal:status',(_e,id)=>tty.status(id===undefined?undefined:sid(id)))
  handler('terminal:inject',(_e,text)=>{const v=str(text,1600);if(v!==oneLine(v)||!v)throw Error('Expected one safe, nonempty line');return tty.inject(v)})
+  handler('agent:install',async(_e,choice)=>{const c=(AGENTS as readonly string[]).includes(choice as string)?choice as keyof typeof INSTALL_COMMANDS:null;const cmd=c&&INSTALL_COMMANDS[c];if(!cmd)return{ok:false,error:L('agentNoInstall')};const st=await tty.status();if(!st.attached)return{ok:false,error:L('noTerminal')};if(st.piRunning)return{ok:false,error:L('agentInstallPiRunning')};return tty.run(cmd)})
  handler('terminal:launchPi',(_e,id)=>tty.launchPi(sid(id),join(terminalRoot,'.pi','extensions','iris-hq.ts')));handler('terminal:openLink',async(_e,value)=>{const href=str(value,4000);if(/^https?:\/\//i.test(href)){const u=new URL(href);if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw Error('Invalid URL');await shell.openExternal(u.href);return}
    const file=href.startsWith('file:')?fileURLToPath(href):href;const actual=await realpath(file);if(!within(location,actual)||/\.(exe|cmd|bat|ps1|vbs|msi|lnk|url|js|hta|scr)$/i.test(actual))throw Error('Cannot open this path');await shell.openPath(actual)})
  handler('state:get',()=>state.get());handler('state:getProject',(_e,s)=>state.getProject(slug(s)));handler('state:getRecentEvents',(_e,l)=>state.getRecentEvents(l===undefined?200:int(l,1,500)));handler('state:getTelemetryStatus',()=>state.getTelemetryStatus());handler('state:setActiveProject',(_e,s)=>state.setActiveProject(slug(s)))

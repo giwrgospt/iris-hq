@@ -14,3 +14,12 @@ describe('onboarding texts', () => {
     })
   }
 })
+
+describe('install / agent panel texts', () => {
+  for (const lang of ['el', 'en'] as const) {
+    it(`${lang}: install and agent keys exist`, () => {
+      const d = dictionaries[lang] as Record<string, string>
+      for (const k of ['ob.install', 'ob.installPi', 'ob.installOk', 'ob.exOther', 'ob.exPiCmd', 'agent.title', 'agent.none', 'agent.current', 'agent.note']) expect(d[k], k).toBeTruthy()
+    })
+  }
+})

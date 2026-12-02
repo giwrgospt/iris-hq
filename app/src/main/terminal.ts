@@ -273,7 +273,15 @@ export function createTerminals(root: string, stateDir: string, send: (value: { 
     s.pty.write(seq)
     return true
   }
-  return { attach, kill: killSession, inject, type, launchPi, launchRecent, clearInput, sendKeys, async status(sid?: string) {
+  // Run a fixed command line in the recent tab (agent install).
+  function run(cmd: string) {
+    const s = recent()
+    if (!s) return { ok: false, error: 'not_attached' }
+    s.lastActive = Date.now()
+    s.pty.write(cmd + '\r')
+    return { ok: true }
+  }
+  return { attach, kill: killSession, inject, type, launchPi, launchRecent, run, clearInput, sendKeys, async status(sid?: string) {
     const s = sid ? sessions.get(sid) : recent()
     return s ? { attached: true, piRunning: await check(s), pid: s.pty.pid } : { attached: false, piRunning: false }
   },

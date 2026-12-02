@@ -64,7 +64,7 @@ const el:Dict={
  'ob.title':'Καλώς ήρθες στο Iris HQ','ob.langQ':'Επίλεξε γλώσσα','ob.langHint':'Μπορείς να την αλλάξεις αργότερα από τις πληροφορίες της εφαρμογής.','ob.next':'Επόμενο','ob.back':'Πίσω',
  'ob.agentQ':'Ποιον βοηθό προγραμματισμού (coding agent) χρησιμοποιείς;','ob.agent.pi':'Pi','ob.agent.claude-code':'Claude Code','ob.agent.hermes':'Hermes','ob.agent.other':'Άλλον',
  'ob.exTitle':'Το Iris HQ δουλεύει με το Pi','ob.exBody':'Το Iris HQ δουλεύει με το Pi, τον coding agent για το τερματικό. Το Pi τρέχει και με Claude και άλλα μοντέλα, οπότε κρατάς το μοντέλο που ήδη χρησιμοποιείς.',
- 'ob.exLink':'Μάθε περισσότερα στο pi.dev','ob.exInstall':'Εγκατάσταση:','ob.copy':'Αντιγραφή','ob.copied':'Αντιγράφηκε','ob.continue':'Συνέχεια','ob.finish':'Ολοκλήρωση','ob.stepOf':'Βήμα {n} από {m}','ob.langGroup':'Γλώσσα','ob.agentGroup':'Coding agent',
+ 'ob.exLink':'Μάθε περισσότερα στο pi.dev','ob.exInstall':'Εγκατάσταση:','ob.copy':'Αντιγραφή','ob.copied':'Αντιγράφηκε','ob.continue':'Συνέχεια','ob.finish':'Ολοκλήρωση','ob.stepOf':'Βήμα {n} από {m}','ob.install':'Εγκατάσταση στο τερματικό','ob.installPi':'Εγκατάσταση Pi στο τερματικό','ob.installOk':'Η εγκατάσταση τρέχει στο τερματικό','ob.exOther':'Το Office και η τηλεμετρία του Iris HQ δουλεύουν με το Pi· η εγκατάσταση του {name} δεν κάνει το Office να το παρακολουθεί.','ob.exPiCmd':'Για το Pi:','agent.title':'Coding agent','agent.none':'Δεν έχει επιλεγεί','agent.current':'Τρέχων:','agent.note':'Το Office του Iris HQ δουλεύει με το Pi.','ob.langGroup':'Γλώσσα','ob.agentGroup':'Coding agent',
 }
 const en:Dict={
  'tab.Office':'Office','tab.Projects':'Projects','tab.Tasks':'Tasks','tab.Decisions':'Decisions','tab.Brief':'Brief','tab.Timeline':'Timeline','tab.Voice':'Voice','tab.Settings':'Settings',
@@ -115,7 +115,7 @@ const en:Dict={
  'ob.title':'Welcome to Iris HQ','ob.langQ':'Choose your language','ob.langHint':'You can change it later in the app\'s About dialog.','ob.next':'Next','ob.back':'Back',
  'ob.agentQ':'Which coding agent do you use?','ob.agent.pi':'Pi','ob.agent.claude-code':'Claude Code','ob.agent.hermes':'Hermes','ob.agent.other':'Other',
  'ob.exTitle':'Iris HQ works with Pi','ob.exBody':'Iris HQ works with Pi, the terminal coding agent. Pi can run with Claude and other models, so you keep the model you already use.',
- 'ob.exLink':'Learn more at pi.dev','ob.exInstall':'Install:','ob.copy':'Copy','ob.copied':'Copied','ob.continue':'Continue','ob.finish':'Finish','ob.stepOf':'Step {n} of {m}','ob.langGroup':'Language','ob.agentGroup':'Coding agent',
+ 'ob.exLink':'Learn more at pi.dev','ob.exInstall':'Install:','ob.copy':'Copy','ob.copied':'Copied','ob.continue':'Continue','ob.finish':'Finish','ob.stepOf':'Step {n} of {m}','ob.install':'Install in terminal','ob.installPi':'Install Pi in terminal','ob.installOk':'Installing in the terminal','ob.exOther':'Iris HQ’s Office and telemetry work with Pi; installing {name} does not make the Office track it.','ob.exPiCmd':'For Pi:','agent.title':'Coding agent','agent.none':'Not chosen','agent.current':'Current:','agent.note':'Iris HQ’s Office works with Pi.','ob.langGroup':'Language','ob.agentGroup':'Coding agent',
 }
 export const dictionaries:{el:Dict;en:Dict}={el,en}
 
