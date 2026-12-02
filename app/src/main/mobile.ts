@@ -5,12 +5,13 @@ import {dirname,join,resolve,sep,extname} from 'node:path'
 import {mkdir,readFile,rename,unlink,writeFile} from 'node:fs/promises'
 import {redact} from '../../../hooks/state-lib.mjs'
 import {oneLine} from './actions'
+import {t as L} from './i18n'
 import type {Lang,Board,LogEvent,MobileStatus,Project} from '../contracts'
 
 export type MobileExec=(cmd:string,args:string[])=>Promise<{stdout:string}>
 export type MobileState={get():Promise<{activeProject:string|null;projects:Project[]}>;getProject(slug:string):Promise<Board|null>;getRecentEvents(limit?:number):Promise<LogEvent[]>}
 export type MobileActions={decidePlan(p:string,d:'approve'|'reject'|'changes',n:string):Promise<{ok:boolean;error?:string}>;decideApproval(p:string,id:string,d:'approve'|'reject'|'discuss',n:string):Promise<{ok:boolean;error?:string}>}
-export type MobileOpts={getLang?:()=>Lang;stateDir:string;staticDir:string;state:MobileState;actions:MobileActions;inject(text:string):Promise<{injected:boolean;reason?:string}>;exec?:MobileExec;platform?:NodeJS.Platform;env?:NodeJS.ProcessEnv;now?:()=>number;startPi?():Promise<{ok:boolean;error?:string}>;piStatus?():Promise<{attached:boolean;running:boolean}>;voice?:{get():{enabled:boolean;running:boolean};set(enabled:boolean):Promise<{enabled:boolean;running:boolean}>}}
+export type MobileOpts={getLang?:()=>Lang;stateDir:string;staticDir:string;state:MobileState;actions:MobileActions;inject(text:string):Promise<{injected:boolean;reason?:string}>;exec?:MobileExec;platform?:NodeJS.Platform;env?:NodeJS.ProcessEnv;now?:()=>number;startPi?():Promise<{ok:boolean;error?:string}>;update?:{check():Promise<{current:string;available:string|null}>;install():Promise<{ok:boolean;error?:string}>;piBusy():Promise<boolean>};piStatus?():Promise<{attached:boolean;running:boolean}>;voice?:{get():{enabled:boolean;running:boolean};set(enabled:boolean):Promise<{enabled:boolean;running:boolean}>}}
 type Cfg={enabled:boolean;port:number;token:string}
 // writeJson redacts keys named "token"; the pairing token must be stored verbatim, so write atomically here.
 async function writeJson(file:string,data:unknown){await mkdir(dirname(file),{recursive:true});const tmp=`${file}.tmp-${randomUUID()}`;try{await writeFile(tmp,JSON.stringify(data,null,2),{flag:'wx',mode:0o600});for(let i=0;;i++){try{await rename(tmp,file);break}catch(e){if(i>=40||!['EPERM','EACCES','EBUSY'].includes((e as NodeJS.ErrnoException).code??''))throw e;await new Promise(r=>setTimeout(r,50+i*10))}}}finally{await unlink(tmp).catch(()=>{})}}
@@ -79,6 +80,12 @@ export function createMobile(opts:MobileOpts){
   if(method==='GET'&&path==='/api/status'){
    const pi=opts.piStatus?await opts.piStatus():{attached:false,running:false},v=opts.voice?.get()??{enabled:true,running:false}
    return send(res,200,{lang:lang(),pi:{attached:!!pi.attached,running:!!pi.running},voice:{enabled:!!v.enabled,running:!!v.running}})
+  }
+  if(method==='GET'&&path==='/api/update'){const r=opts.update?await opts.update.check():{current:'',available:null};return send(res,200,{current:r.current,available:r.available})}
+  if(method==='POST'&&path==='/api/update'){
+   await body(req);if(!opts.update)return send(res,200,{ok:false,error:'Not available'})
+   if(await opts.update.piBusy())return send(res,200,{ok:false,error:L(lang(),'mobileUpdatePiBusy')})
+   const r=await opts.update.install();return send(res,200,{ok:!!r?.ok,...(r?.error?{error:oneLine(String(r.error))}:{})})
   }
   if(method==='POST'&&path==='/api/pi/start'){
    await body(req);if(!opts.startPi)return send(res,200,{ok:false,error:'Not available'})

@@ -198,7 +198,7 @@ async function start(){
  async function setVoiceEnabled(on:boolean){voiceEnabled=on;await writeJson(voiceFile,{enabled:on}).catch(()=>{});if(on)voice?.start();else voice?.stop();tray?.setContextMenu(trayMenu());return{enabled:voiceEnabled,running:!!voice?.isRunning()}}
  voiceToggle={get:()=>voiceEnabled,set:setVoiceEnabled}
  const remote=createRemote({getLang:()=>prefs.lang,stateDir,actions:actions as never,openUrl:async()=>{const u=(await mobile?.status())?.pairUrl;return u?u.split('#')[0]:null},currentPlanKey:async p=>{const pl=(await state.getProject(p))?.plan;return pl?.status==='awaiting-approval'?pl.title:null}});app.on('before-quit',()=>remote.stop());void remote.init().catch(()=>{});
- const mobileInst=mobile=createMobile({getLang:()=>prefs.lang,stateDir,staticDir:join(here,'../renderer'),state,actions:actions as never,inject:t=>tty.inject(t),
+ const mobileInst=mobile=createMobile({getLang:()=>prefs.lang,update:{check:async()=>{const r=await checkUpdate();return{current:r.current,available:r.available}},install:()=>installUpdate(),piBusy:()=>piBusy()},stateDir,staticDir:join(here,'../renderer'),state,actions:actions as never,inject:t=>tty.inject(t),
   startPi:async()=>{const ok=await ensurePi();return ok?{ok:true}:{ok:false,error:(await tty.status()).attached?L('piNotStarted'):L('noTerminal')}},
   piStatus:async()=>{const s=await tty.status();return{attached:s.attached,running:s.piRunning}},
   voice:{get:()=>({enabled:voiceEnabled,running:!!voice?.isRunning()}),set:on=>setVoiceEnabled(on)}});app.on('before-quit',()=>void mobileInst.stop());void mobileInst.init().catch(()=>{});handler('mobile:get',()=>mobileInst.status());handler('mobile:set',(_e,v)=>{if(typeof v!=='boolean')throw Error('Invalid mobile setting');return mobileInst.set(v)});handler('mobile:rotateKey',()=>mobileInst.rotateKey());
@@ -224,8 +224,9 @@ async function start(){
  // Delete old token file on startup (packaged only)
  if(app.isPackaged)void unlink(join(app.getPath('userData'),'update-token.bin')).catch(()=>{})
  void announceUpdate();if(app.isPackaged)setTimeout(()=>void runGitHubSync(),20000);if(app.isPackaged)setInterval(()=>void runGitHubSync(),14400000)
- handler('app:checkUpdate',async()=>{if(!app.isPackaged)return{current:app.getVersion(),available:null,ready:false};const{u,cacheU}=await pickBoth();return{current:app.getVersion(),available:u?.version??null,ready:u===cacheU&&!!cacheU}})
- handler('app:installUpdate',async()=>{if(!app.isPackaged)return {ok:false,error:'not_installed'};const{u}=await pickBoth();if(!u)return {ok:false,error:'no_update'}
+ async function checkUpdate(){if(!app.isPackaged)return{current:app.getVersion(),available:null,ready:false};const{u,cacheU}=await pickBoth();return{current:app.getVersion(),available:u?.version??null,ready:u===cacheU&&!!cacheU}}
+ handler('app:checkUpdate',()=>checkUpdate())
+ async function installUpdate():Promise<{ok:boolean;error?:string}>{if(!app.isPackaged)return {ok:false,error:'not_installed'};const{u}=await pickBoth();if(!u)return {ok:false,error:'no_update'}
   if(!await confirmUpdate(u.version))return {ok:false,error:'cancelled'}
   // 1) "Κατεβάζω την ενημέρωση" with real progress: copy the update artifact (patch or installer) into the workspace update folder.
   const dir=updateDir();await mkdir(dir,{recursive:true})
@@ -254,7 +255,8 @@ async function start(){
    if(isPatch)outside(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',helper,'-Patch',dest,'-Resources',process.resourcesPath,'-Logo',logo,'-Version',u.version,'-WaitPid',String(process.pid),'-AppExe',process.execPath])
    else outside(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',helper,'-Installer',dest,'-Logo',logo,'-Version',u.version,'-WaitPid',String(process.pid),'-AppExe',process.execPath])
   }else outside([dest,'/S','--force-run'])
-  setTimeout(()=>app.quit(),1500);return {ok:true}});handler('app:window',(e,action)=>{const w=logs.get(e.sender.id)!;if(action==='minimize')w.minimize();else if(action==='maximize')w.isMaximized()?w.unmaximize():w.maximize();else if(action==='close')w.close();else throw Error('Invalid window action')})
+  setTimeout(()=>app.quit(),1500);return {ok:true}}
+ handler('app:installUpdate',()=>installUpdate());handler('app:window',(e,action)=>{const w=logs.get(e.sender.id)!;if(action==='minimize')w.minimize();else if(action==='maximize')w.isMaximized()?w.unmaximize():w.maximize();else if(action==='close')w.close();else throw Error('Invalid window action')})
  handler('terminal:attach',async(_e,id)=>{const s=sid(id);const p=await state.get();const candidate=p.projects.find(x=>x.slug===p.activeProject)?.path;let cwd=homeCwd;if(candidate){const real=await realpath(candidate).catch(()=>null);if(real&&within(location,real))cwd=real}return tty.attach(s,cwd)})
  handler('terminal:data',(_e,id,value)=>tty.data(sid(id),str(value,65536)));handler('terminal:resize',(_e,id,c,r)=>tty.resize(sid(id),int(c,2,400),int(r,2,200)))
  handler('terminal:kill',(_e,id)=>tty.kill(sid(id)));handler('terminal:clear',(_e,id)=>tty.clear(sid(id)));handler('terminal:status',(_e,id)=>tty.status(id===undefined?undefined:sid(id)))

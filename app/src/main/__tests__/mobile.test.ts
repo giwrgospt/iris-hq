@@ -313,6 +313,40 @@ describe('mobile', () => {
     }
   })
 
+  describe('update routes', () => {
+    const mk = (busy: boolean) => {
+      const install = vi.fn(async (..._a: unknown[]) => ({ok: true}))
+      return {install, update: {check: async () => ({current: '1.0.0', available: '1.1.0'}), install, piBusy: async () => busy}}
+    }
+    it('401 without token', async () => {
+      const p = await (await setup('ok', undefined, {opts: {update: mk(false).update}})).start()
+      expect((await req(p, {path: '/api/update'})).status).toBe(401)
+      expect((await req(p, {method: 'POST', path: '/api/update', headers: {'Content-Type': 'application/json'}, body: '{}'})).status).toBe(401)
+    })
+    it('GET returns check values; null without update', async () => {
+      const p = await (await setup('ok', undefined, {opts: {update: mk(false).update}})).start()
+      expect((await req(p, {path: '/api/update', headers: auth(TOKEN)})).json).toEqual({current: '1.0.0', available: '1.1.0'})
+      const q = await (await setup()).start()
+      expect((await req(q, {path: '/api/update', headers: auth(TOKEN)})).json).toEqual({current: '', available: null})
+    })
+    it('POST blocked when pi busy', async () => {
+      const m = mk(true)
+      const p = await (await setup('ok', undefined, {opts: {update: m.update}})).start()
+      const r = await post(p, '/api/update', {})
+      expect(r.json.ok).toBe(false)
+      expect(typeof r.json.error).toBe('string')
+      expect(m.install).not.toHaveBeenCalled()
+    })
+    it('POST installs once when idle, ignoring body', async () => {
+      const m = mk(false)
+      const p = await (await setup('ok', undefined, {opts: {update: m.update}})).start()
+      expect((await post(p, '/api/update', {})).json.ok).toBe(true)
+      expect(m.install).toHaveBeenCalledTimes(1)
+      await post(p, '/api/update', {version: '9.9.9', path: 'C:/x'})
+      expect(m.install).toHaveBeenLastCalledWith()
+    })
+  })
+
   describe('pi/voice routes', () => {
     it('401 without token', async () => {
       const h = await setup()

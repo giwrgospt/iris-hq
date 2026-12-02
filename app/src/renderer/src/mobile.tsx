@@ -20,13 +20,13 @@ const M = {
     noProject: 'Χωρίς project', plan: 'Πλάνο', state: 'Κατάσταση: ', tasks: 'Εργασίες', noTasks: 'Καμία εργασία.', agents: 'Πράκτορες', noAgents: 'Κανένας.',
     comment: 'Σχόλιο', approve: 'Έγκριση', changes: 'Αλλαγές', reject: 'Απόρριψη', sent: 'Εστάλη: ', approvals: 'Εγκρίσεις', nothing: 'Τίποτα προς έγκριση.', planP: 'Πλάνο: ',
     sendIris: 'Να σταλεί στον Iris;', sentOk: 'Στάλθηκε', piNotRunning: 'Το Pi δεν τρέχει', message: 'Μήνυμα', send: 'Αποστολή', lastReplies: 'Τελευταίες απαντήσεις', noReplies: 'Καμία απάντηση.',
-    badLink: 'Μη έγκυρος σύνδεσμος ή κλειδί.', keyRejected: 'Το κλειδί δεν δέχτηκε — πάρε νέο σύνδεσμο από το PC.', board: 'Πίνακας', pairH: 'Σύζευξη', pairHelp: 'Επικόλλησε τον σύνδεσμο σύζευξης ή το κλειδί (PC: Ρυθμίσεις → Κινητό → Αντιγραφή).', pairAria: 'Σύνδεσμος σύζευξης ή κλειδί', connect: 'Σύνδεση', retry: 'Δοκίμασε ξανά', loading: 'Φόρτωση…', sections: 'Ενότητες', pending: ' εκκρεμείς', locale: 'el-GR' },
+    badLink: 'Μη έγκυρος σύνδεσμος ή κλειδί.', keyRejected: 'Το κλειδί δεν δέχτηκε — πάρε νέο σύνδεσμο από το PC.', board: 'Πίνακας', pairH: 'Σύζευξη', pairHelp: 'Επικόλλησε τον σύνδεσμο σύζευξης ή το κλειδί (PC: Ρυθμίσεις → Κινητό → Αντιγραφή).', pairAria: 'Σύνδεσμος σύζευξης ή κλειδί', connect: 'Σύνδεση', retry: 'Δοκίμασε ξανά', loading: 'Φόρτωση…', sections: 'Ενότητες', pending: ' εκκρεμείς', locale: 'el-GR', newVer: 'Νέα έκδοση {v} διαθέσιμη', update: 'Ενημέρωση', updConfirm: 'Θα κλείσει το Pi και η φωνή. Συνέχεια;', updating: 'Ενημερώνεται… η σελίδα θα ξανασυνδεθεί μόνη της', updTimeout: 'Η ενημέρωση άργησε· δοκίμασε να ανανεώσεις τη σελίδα.' },
   en: { noReply: 'HQ is not responding (is the PC on?)', reauth: 'Needs a new connection: open the pairing link from Settings → Phone on the PC.', tooMany: 'Too many wrong attempts, try again shortly.', errN: 'Error ',
     failed: 'Failed: ', unknown: 'unknown', status: 'Status', piOn: 'Pi: running', piOff: 'Pi: stopped', opening: 'Opening…', openPi: 'Open Pi', noTerm: 'No terminal is open in HQ', voiceOn: 'Voice: ON', voiceOff: 'Voice: OFF', voiceClosed: 'Voice is off (saves RAM)',
     noProject: 'No project', plan: 'Plan', state: 'Status: ', tasks: 'Tasks', noTasks: 'No tasks.', agents: 'Agents', noAgents: 'None.',
     comment: 'Comment', approve: 'Approve', changes: 'Changes', reject: 'Reject', sent: 'Sent: ', approvals: 'Approvals', nothing: 'Nothing to approve.', planP: 'Plan: ',
     sendIris: 'Send to Iris?', sentOk: 'Sent', piNotRunning: 'Pi is not running', message: 'Message', send: 'Send', lastReplies: 'Latest replies', noReplies: 'No replies.',
-    badLink: 'Invalid link or key.', keyRejected: 'The key was not accepted — get a new link from the PC.', board: 'Board', pairH: 'Pairing', pairHelp: 'Paste the pairing link or key (PC: Settings → Phone → Copy).', pairAria: 'Pairing link or key', connect: 'Connect', retry: 'Try again', loading: 'Loading…', sections: 'Sections', pending: ' pending', locale: 'en-GB' },
+    badLink: 'Invalid link or key.', keyRejected: 'The key was not accepted — get a new link from the PC.', board: 'Board', pairH: 'Pairing', pairHelp: 'Paste the pairing link or key (PC: Settings → Phone → Copy).', pairAria: 'Pairing link or key', connect: 'Connect', retry: 'Try again', loading: 'Loading…', sections: 'Sections', pending: ' pending', locale: 'en-GB', newVer: 'New version {v} available', update: 'Update', updConfirm: 'Pi and voice will close. Continue?', updating: 'Updating… the page will reconnect by itself', updTimeout: 'The update is taking long; try reloading the page.' },
 } as const
 let cur: Lang = 'el'
 const T = (k: keyof typeof M.el): string => M[cur][k]
@@ -185,6 +185,51 @@ function Iris({ replies }: { replies: Reply[] }) {
   </>
 }
 
+function Updater({ mode }: { mode: string }) {
+  const [info, setInfo] = useState<{ current: string; available: string | null } | null>(null)
+  const [state, setState] = useState<'' | 'sending' | 'updating'>('')
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    if (mode !== 'ok' || state === 'updating') return
+    const f = () => { call<{ current: string; available: string | null }>('/api/update').then(setInfo, () => { /* keep last */ }) }
+    f()
+    const t = setInterval(f, 120000)
+    return () => clearInterval(t)
+  }, [mode, state])
+  useEffect(() => {
+    if (state !== 'updating') return
+    const before = info?.current
+    let failed = false
+    const end = Date.now() + 180000
+    const t = setInterval(() => {
+      if (Date.now() > end) { clearInterval(t); setState(''); setMsg(T('updTimeout')); return }
+      call<{ current: string }>('/api/update').then(r => {
+        if (failed || r.current !== before) { clearInterval(t); location.reload() }
+      }, () => { failed = true })
+    }, 3000)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state])
+  const go = async () => {
+    if (!window.confirm(T('updConfirm'))) return
+    setState('sending'); setMsg('')
+    try {
+      const r = await call<{ ok: boolean; error?: string }>('/api/update', {})
+      if (r.ok) setState('updating')
+      else { setState(''); setMsg(T('failed') + (r.error ?? T('unknown'))) }
+    } catch (e) { setState(''); setMsg((e as Error).message) }
+  }
+  if (state === 'updating') return <section className="card" role="status" aria-live="polite">{T('updating')}</section>
+  if (!info?.available && !msg) return null
+  return <section className="card" aria-label={T('update')}>
+    {info?.available && <div className="row" style={{ alignItems: 'center', marginTop: 0 }}>
+      <strong>{T('newVer').replace('{v}', info.available)}</strong>
+      <button disabled={state === 'sending'} onClick={() => void go()}>{T('update')}</button>
+    </div>}
+    <div role="status" aria-live="polite">{msg && <small>{msg}</small>}</div>
+  </section>
+}
+
 function App() {
   const [tab, setTab] = useState<Tab>('board')
   const [board, setBoard] = useState<Board | null>(null)
@@ -260,6 +305,7 @@ function App() {
     <style>{css}</style>
     <main>
       {err && <div className="err" role="alert">{err}</div>}
+      <Updater mode={mode} />
       {status && <StatusBar s={status} refresh={load} />}
       {tab === 'board' && board && <BoardView b={board} />}
       {tab === 'approvals' && board && <Approvals b={board} />}
