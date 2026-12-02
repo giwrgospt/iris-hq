@@ -11,15 +11,22 @@ import {validateCoordinates} from '../renderer/src/office-model'
 import {createState,isSlug,readJson} from './state'
 import {createTerminals} from './terminal'
 import {createActions,within,oneLine,speakable,voiceKey,modelCommand,thinkCommand,slashCommand} from './actions'
+type FeedbackMod={readFeedback:(d:string)=>Promise<unknown[]>,decideFeedback:(d:string,x:any)=>Promise<unknown>,isFeedbackDecision:(x:unknown)=>boolean,addFeedback:(d:string,x:any)=>Promise<unknown>,isFeedbackPaste:(x:unknown)=>boolean}
+const feedbackMod:Promise<FeedbackMod|null>=(()=>{const m=(import.meta as unknown as {glob:(p:string)=>Record<string,()=>Promise<FeedbackMod>>}).glob('./feedback.ts');const l=Object.values(m)[0];return l?l().catch(()=>null):Promise.resolve(null)})() // optional module: absent on public branch
+const NO_FB={ok:false,error:'Feedback is not available'}
 import {createVoiceManager,type VoiceManager} from './voice'
 import {summarizeForSpeech} from './summary'
 import {findUpdate, syncFromGitHub, compareVersions} from './update'
 import {checkSetup,resolveVoiceDir} from './setup'
+import {readPrefs,writePrefs} from './prefs'
+import {t,type Key} from './i18n'
 import {showToast} from './toast'
 import {spawn} from 'node:child_process'
 import {writeJson} from '../../../hooks/state-lib.mjs'
-import type {Decision,LogQuery,VoiceEvent} from '../contracts'
+import {cleanPrefsPatch,LANGS,type Decision,type Lang,type LogQuery,type Prefs,type VoiceEvent} from '../contracts'
 import * as crashlog from './crashlog'
+import {createRemote} from './remote'
+import {createMobile} from './mobile'
 import {backupOnce,backupDir as getBackupDir} from './backup'
 
 const here=dirname(fileURLToPath(import.meta.url)),repo=resolve(here,'../../..'),workRoot=dirname(repo)
@@ -40,7 +47,8 @@ app.setName(card.appName)
 // showed the Electron icon; the packaged id matches the installer shortcut (appId in scripts/package.mjs).
 if(process.platform==='win32')app.setAppUserModelId(app.isPackaged?'local.iris.hq':'local.iris.hq.dev')
 // Discord-style: closing the window hides it; the app keeps running (tray icon) until "Έξοδος".
-let quitting=false,tray:Tray|null=null,updateVersion:string|null=null
+let quitting=false,tray:Tray|null=null,updateVersion:string|null=null,prefs:Prefs={lang:'el',agent:null,onboarded:false}
+const L=(k:Key,v?:Record<string,string|number>)=>t(prefs.lang,k,v)
 app.on('before-quit',()=>{quitting=true})
 function showMain(){if(!main)return;if(main.isMinimized())main.restore();main.show();main.focus()}
 if(!app.requestSingleInstanceLock()||process.argv.includes('--quit')){app.quit()}else{
@@ -63,7 +71,7 @@ function openSplash(text:string,percent:number|null=null){
 function confirmUpdate(version:string):Promise<boolean>{
  let logo='<div class="logo">I</div>';try{logo=`<img class="logo" style="width:96px;height:96px;border-radius:14px;image-rendering:pixelated;background:none" src="data:image/png;base64,${readFileSync(join(here,'../renderer','logo.png')).toString('base64')}" alt="">`}catch{/* letter fallback */}
  return new Promise<boolean>(resolve=>{const esc=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0d12;color:rgb(230,222,237);display:flex;align-items:center;justify-content:center;height:100vh;padding:24px}.box{text-align:center;max-width:320px}.logo{width:48px;height:48px;margin:0 auto 20px;border-radius:12px;background:linear-gradient(135deg,#8b5cf6,#6366f1);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#fff}h1{font-size:18px;font-weight:600;margin-bottom:12px}p{font-size:14px;color:rgb(161,149,176);line-height:1.5;margin-bottom:28px}.btns{display:flex;gap:12px;flex-direction:column}button{font-family:inherit;font-size:14px;padding:10px 20px;border-radius:8px;border:1px solid;cursor:pointer;font-weight:500;transition:all .15s}button:focus{outline:2px solid #8b5cf6;outline-offset:2px}.primary{background:#8b5cf6;border-color:#8b5cf6;color:#fff}.primary:hover{background:#7c3aed}.secondary{background:transparent;border-color:rgb(48,40,59);color:rgb(230,222,237)}.secondary:hover{background:rgba(139,92,246,.1)}</style></head><body><div class="box">${logo}<h1>Ενημέρωση σε ${esc(version)};</h1><p>Η εφαρμογή θα κλείσει, θα εγκατασταθεί η νέα έκδοση και θα ανοίξει ξανά. Οι ρυθμίσεις και τα projects σου μένουν.</p><div class="btns"><button class="primary" onclick="document.title='iris:ok'">Ενημέρωση</button><button class="secondary" onclick="document.title='iris:cancel'">Άκυρο</button></div></div><script>document.addEventListener('keydown',e=>{if(e.key==='Enter')document.title='iris:ok';else if(e.key==='Escape')document.title='iris:cancel'})</script></body></html>`
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0d12;color:rgb(230,222,237);display:flex;align-items:center;justify-content:center;height:100vh;padding:24px}.box{text-align:center;max-width:320px}.logo{width:48px;height:48px;margin:0 auto 20px;border-radius:12px;background:linear-gradient(135deg,#8b5cf6,#6366f1);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#fff}h1{font-size:18px;font-weight:600;margin-bottom:12px}p{font-size:14px;color:rgb(161,149,176);line-height:1.5;margin-bottom:28px}.btns{display:flex;gap:12px;flex-direction:column}button{font-family:inherit;font-size:14px;padding:10px 20px;border-radius:8px;border:1px solid;cursor:pointer;font-weight:500;transition:all .15s}button:focus{outline:2px solid #8b5cf6;outline-offset:2px}.primary{background:#8b5cf6;border-color:#8b5cf6;color:#fff}.primary:hover{background:#7c3aed}.secondary{background:transparent;border-color:rgb(48,40,59);color:rgb(230,222,237)}.secondary:hover{background:rgba(139,92,246,.1)}</style></head><body><div class="box">${logo}<h1>${esc(L('updateTitle',{version}))}</h1><p>${esc(L('updateBody'))}</p><div class="btns"><button class="primary" onclick="document.title='iris:ok'">${esc(L('updateOk'))}</button><button class="secondary" onclick="document.title='iris:cancel'">${esc(L('updateCancel'))}</button></div></div><script>document.addEventListener('keydown',e=>{if(e.key==='Enter')document.title='iris:ok';else if(e.key==='Escape')document.title='iris:cancel'})</script></body></html>`
   const w=new BrowserWindow({width:360,height:450,frame:false,resizable:false,maximizable:false,fullscreenable:false,show:false,center:true,modal:!!main,parent:main??undefined,backgroundColor:'#0d0d12',title:card.appName,
    webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}})
   let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;if(!w.isDestroyed())w.close();resolve(ok)}
@@ -72,17 +80,22 @@ function confirmUpdate(version:string):Promise<boolean>{
 }
 // ---- background mode: tray icon, taskbar jump list, one-time hint ---------------------------------
 function backgroundHint(){const flag=join(stateDir,'background-hint');if(existsSync(flag))return
- void writeFile(flag,'shown').catch(()=>{});showToast({title:card.appName,line:'Συνεχίζει στο παρασκήνιο. Για πλήρες κλείσιμο: δεξί κλικ στο εικονίδιο κάτω δεξιά → Έξοδος από το Iris HQ.',onClick:showMain})}
-function trayMenu(){return Menu.buildFromTemplate([{label:'Άνοιγμα Iris HQ',click:showMain},
- ...(updateVersion?[{label:`⬆ Ενημέρωση σε ${updateVersion}`,click:()=>{showMain();windowSend('update:request',{})}}]:[]),
- {type:'separator'},{label:'Έξοδος από το Iris HQ',click:()=>{quitting=true;app.quit()}}])}
+ void writeFile(flag,'shown').catch(()=>{});showToast({title:card.appName,line:L('bgHint'),onClick:showMain})}
+let voiceToggle:{get:()=>boolean;set:(on:boolean)=>Promise<unknown>}|null=null
+async function setPrefs(patch:unknown):Promise<Prefs>{prefs=await writePrefs(stateDir,cleanPrefsPatch(patch),app.getLocale());windowSend('prefs:changed',prefs);tray?.setContextMenu(trayMenu());if(process.platform==='win32'&&app.isPackaged)setQuitTask();return prefs}
+function trayMenu(){return Menu.buildFromTemplate([{label:L('trayOpen'),click:showMain},
+ ...(voiceToggle?[{label:L('trayVoice'),type:'checkbox' as const,checked:voiceToggle.get(),click:()=>void voiceToggle?.set(!voiceToggle.get())}]:[]),
+ ...(updateVersion?[{label:L('trayUpdate',{version:updateVersion}),click:()=>{showMain();windowSend('update:request',{})}}]:[]),
+ {label:L('trayLanguage'),submenu:LANGS.map(l=>({label:l==='el'?'Ελληνικά':'English',type:'radio' as const,checked:prefs.lang===l,click:()=>void setPrefs({lang:l as Lang}).catch(()=>{})}))},
+ {type:'separator'},{label:L('trayQuit'),click:()=>{quitting=true;app.quit()}}])}
+function setQuitTask(){app.setUserTasks([{program:process.execPath,arguments:'--quit',iconPath:process.execPath,iconIndex:0,title:L('taskQuitTitle'),description:L('taskQuitDesc')}])}
 function setupBackground(){
  // Small-size logo (just the "Iris HQ" letters, readable at 16 px); tray@2x.png is picked on high-DPI screens.
  const png=app.isPackaged?join(support,'raw','tray.png'):join(repo,'app','build','tray.png')
  tray=new Tray(existsSync(png)?nativeImage.createFromPath(png):nativeImage.createEmpty())
  tray.setToolTip(card.appName);tray.setContextMenu(trayMenu());tray.on('click',showMain);tray.on('double-click',showMain)
  // right-click on the taskbar button -> "Έξοδος από το Iris HQ" (starts a second instance with --quit)
- if(process.platform==='win32'&&app.isPackaged)app.setUserTasks([{program:process.execPath,arguments:'--quit',iconPath:process.execPath,iconIndex:0,title:'Έξοδος από το Iris HQ',description:'Κλείνει πλήρως το Iris HQ'}])
+ if(process.platform==='win32'&&app.isPackaged)setQuitTask()
 }
 function closeSplash(){if(splash&&!splash.isDestroyed())splash.close();splash=null}
 const updateDir=()=>{
@@ -137,7 +150,7 @@ function setupErrorHandlers(){
  const now=Date.now()
  if(now-reloadWindow>60000){reloadCount=0;reloadWindow=now}
  if(++reloadCount<=3&&!main!.isDestroyed())main!.reload()
- else if(!main!.isDestroyed())void dialog.showMessageBox(main!,{type:'error',title:card.appName,message:'Το παράθυρο σταμάτησε να ανταποκρίνεται επανειλημμένα.',detail:'Κλείσε και ξανάνοιξε το Iris HQ.'})
+ else if(!main!.isDestroyed())void dialog.showMessageBox(main!,{type:'error',title:card.appName,message:L('renderGone'),detail:L('renderGoneDetail')})
  })
  
  // Log only: a temporary freeze under load must not wipe the UI state with a reload.
@@ -147,6 +160,7 @@ function setupErrorHandlers(){
 }
 
 async function start(){
+ prefs=readPrefs(stateDir,app.getLocale());if(!existsSync(join(stateDir,'prefs.json')))await writePrefs(stateDir,prefs,app.getLocale()).catch(()=>{})
  await Promise.all(['events','projects'].map(d=>mkdir(join(stateDir,d),{recursive:true})));for(const [f,v] of Object.entries({'config.json':{activeProject:null},'registry.json':{projects:[]}}))if(!existsSync(join(stateDir,f)))await writeJson(join(stateDir,f),v)
  void backupOnce(stateDir)
  const counts=new Map<string,number>();let voice:VoiceManager|null=null,announceOn=true,chatOn=true,voiceAsked=0,ringing=false,summaryOn=process.env.IRIS_VOICE_SUMMARY!=='0'
@@ -177,13 +191,26 @@ async function start(){
   return piStarting
  }
  const tty=createTerminals(terminalRoot,stateDir,data=>windowSend('terminal:output',data),()=>windowSend('state:changed',{kind:'events',project:null,file:'terminal-process'}),{TEMP:piTemp,TMP:piTemp,TMPDIR:piTemp});const actions=createActions(state,tty,location)
- async function notifyNeeds(){const {activeProject}=await state.get();if(!activeProject)return;const board=await state.getProject(activeProject);if(!board)return;const total=Number(board.plan?.status==='awaiting-approval')+board.approvals.filter(a=>a.status==='pending').length+board.tasks.filter(t=>t.status==='blocked'||(t.status==='in-progress'&&Date.now()-Date.parse(t.since??'')>1200000)).length;const old=counts.get(activeProject)??0;counts.set(activeProject,total);if(total>old){announce(total===1?'Ένα θέμα χρειάζεται την έγκρισή σου.':`${total} θέματα χρειάζονται την έγκρισή σου.`);if(main&&(!main.isFocused()||main.isMinimized())){const projects=(await state.get()).projects,projectName=projects.find(p=>p.slug===activeProject)?.name??card.appName;const bodyText=total===1?'Ένα θέμα περιμένει':`${total} θέματα περιμένουν`;showToast({title:'🔔 Χρειάζεται την έγκρισή σου',project:projectName,line:bodyText,onClick:()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()}})}}}
+ let mobile:ReturnType<typeof createMobile>|null=null
+ // Voice on/off (saves RAM), persisted in voice.json; default on. Reads `voice` lazily: the manager is created further down.
+ const voiceFile=join(stateDir,'voice.json');let voiceEnabled=true
+ try{const j=JSON.parse(readFileSync(voiceFile,'utf8'));if(typeof j?.enabled==='boolean')voiceEnabled=j.enabled}catch{/* missing/invalid -> on */}
+ async function setVoiceEnabled(on:boolean){voiceEnabled=on;await writeJson(voiceFile,{enabled:on}).catch(()=>{});if(on)voice?.start();else voice?.stop();tray?.setContextMenu(trayMenu());return{enabled:voiceEnabled,running:!!voice?.isRunning()}}
+ voiceToggle={get:()=>voiceEnabled,set:setVoiceEnabled}
+ const remote=createRemote({getLang:()=>prefs.lang,stateDir,actions:actions as never,openUrl:async()=>{const u=(await mobile?.status())?.pairUrl;return u?u.split('#')[0]:null},currentPlanKey:async p=>{const pl=(await state.getProject(p))?.plan;return pl?.status==='awaiting-approval'?pl.title:null}});app.on('before-quit',()=>remote.stop());void remote.init().catch(()=>{});
+ const mobileInst=mobile=createMobile({getLang:()=>prefs.lang,stateDir,staticDir:join(here,'../renderer'),state,actions:actions as never,inject:t=>tty.inject(t),
+  startPi:async()=>{const ok=await ensurePi();return ok?{ok:true}:{ok:false,error:(await tty.status()).attached?L('piNotStarted'):L('noTerminal')}},
+  piStatus:async()=>{const s=await tty.status();return{attached:s.attached,running:s.piRunning}},
+  voice:{get:()=>({enabled:voiceEnabled,running:!!voice?.isRunning()}),set:on=>setVoiceEnabled(on)}});app.on('before-quit',()=>void mobileInst.stop());void mobileInst.init().catch(()=>{});handler('mobile:get',()=>mobileInst.status());handler('mobile:set',(_e,v)=>{if(typeof v!=='boolean')throw Error('Invalid mobile setting');return mobileInst.set(v)});handler('mobile:rotateKey',()=>mobileInst.rotateKey());
+ const notified=new Set<string>()
+ async function notifyNeeds(){const {activeProject}=await state.get();if(!activeProject)return;const board=await state.getProject(activeProject);if(!board)return;const total=Number(board.plan?.status==='awaiting-approval')+board.approvals.filter(a=>a.status==='pending').length+board.tasks.filter(t=>t.status==='blocked'||(t.status==='in-progress'&&Date.now()-Date.parse(t.since??'')>1200000)).length;const old=counts.get(activeProject)??0;counts.set(activeProject,total);if(total>old){{const items:{kind:'plan'|'approval';id:string;title:string}[]=[];if(board.plan?.status==='awaiting-approval')items.push({kind:'plan',id:'plan',title:board.plan.title});for(const a of board.approvals)if(a.status==='pending')items.push({kind:'approval',id:a.id,title:a.title});for(const it of items){const key=`${activeProject}:${it.kind}:${it.id}:${it.title}`;if(notified.has(key))continue;notified.add(key);void remote.notify({...it,project:activeProject}).catch(()=>{});}}announce(total===1?'Ένα θέμα χρειάζεται την έγκρισή σου.':`${total} θέματα χρειάζονται την έγκρισή σου.`);if(main&&(!main.isFocused()||main.isMinimized())){const projects=(await state.get()).projects,projectName=projects.find(p=>p.slug===activeProject)?.name??card.appName;const bodyText=total===1?L('needsOne'):L('needsMany',{n:total});showToast({title:L('needsTitle'),project:projectName,line:bodyText,onClick:()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()}})}}}
  async function noteIdle(){const latest=(await state.getRecentEvents(1))[0];if(!latest||latest.type!=='idle'||latest.ts===lastNotice)return;lastNotice=latest.ts
   // Voice conversation: Iris speaks a short AI summary of Pi's answer (IRIS_VOICE_SUMMARY=0 -> first sentences); a newer spoken question drops a stale summary.
   const raw=typeof latest.payload?.reply==='string'?latest.payload.reply:'',reply=raw&&speakable(raw,220);
   if(voiceAsked&&Date.parse(latest.ts)>=voiceAsked-1000&&reply&&voice?.isReady()){voiceAsked=0;void(summaryOn?summarizeForSpeech(raw):Promise.resolve(reply)).then(s=>{if(!voiceAsked&&voice?.isReady())return voice.speak(s)}).catch(()=>{})}
-  if(main&&(!main.isFocused()||main.isMinimized())){const projects=(await state.get()).projects,activeSlug=(await state.get()).activeProject,projectName=activeSlug?projects.find(p=>p.slug===activeSlug)?.name??card.appName:card.appName;const firstLine=raw.split(/\r?\n/).find(l=>l.trim())?raw.split(/\r?\n/).find(l=>l.trim())!.replace(/[*_`~#>\[\]]/g,'').trim():'';showToast({title:'✓ Το Pi τελείωσε',project:projectName,line:firstLine.length>120?firstLine.slice(0,117)+'…':firstLine,onClick:()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()}})}}
- handler('app:health',()=>({ok:true}));handler('app:checkSetup',()=>checkSetup(location,hqRoot));
+  if(main&&(!main.isFocused()||main.isMinimized())){const projects=(await state.get()).projects,activeSlug=(await state.get()).activeProject,projectName=activeSlug?projects.find(p=>p.slug===activeSlug)?.name??card.appName:card.appName;const firstLine=raw.split(/\r?\n/).find(l=>l.trim())?raw.split(/\r?\n/).find(l=>l.trim())!.replace(/[*_`~#>\[\]]/g,'').trim():'';showToast({title:L('piDone'),project:projectName,line:firstLine.length>120?firstLine.slice(0,117)+'…':firstLine,onClick:()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()}})}}
+ handler('remote:get',()=>remote.status());handler('remote:set',(_e,v)=>{if(typeof v!=='boolean')throw Error('Invalid remote setting');return remote.set(v)});handler('remote:test',()=>remote.test())
+ handler('app:health',()=>({ok:true}));handler('app:checkSetup',()=>checkSetup(location,hqRoot,prefs.lang));handler('prefs:get',()=>prefs);handler('prefs:set',(_e,v)=>setPrefs(v));
  handler('about:info',()=>({version:app.getVersion(),license:'MIT',logDir:crashlog.logDir()??'',backupDir:getBackupDir(stateDir)}));
  handler('about:openLogs',async()=>{const dir=crashlog.logDir();if(dir)await shell.openPath(dir)});
  // Update: check both local releaseDir and GitHub cacheDir
@@ -204,17 +231,17 @@ async function start(){
   const dir=updateDir();await mkdir(dir,{recursive:true})
   const srcPath=u.patchPath??u.installerPath;if(!srcPath)return {ok:false,error:'no_artifact'}
   const dest=join(dir,basename(srcPath)),isPatch=!!u.patchPath
-  main?.hide();openSplash(`Κατεβάζω την ενημέρωση ${u.version}…`,0)
+  main?.hide();openSplash(L('downloading',{version:u.version}),0)
   try{const total=(await stat(srcPath)).size,t0=Date.now();let done=0
-   await new Promise<void>((ok,fail)=>{const rs=createReadStream(srcPath),ws=createWriteStream(dest);rs.on('data',c=>{done+=c.length;splashStatus(`Κατεβάζω την ενημέρωση ${u.version}…`,Math.round(done/total*100))});rs.on('error',fail);ws.on('error',fail);ws.on('finish',()=>ok());rs.pipe(ws)})
+   await new Promise<void>((ok,fail)=>{const rs=createReadStream(srcPath),ws=createWriteStream(dest);rs.on('data',c=>{done+=c.length;splashStatus(L('downloading',{version:u.version}),Math.round(done/total*100))});rs.on('error',fail);ws.on('error',fail);ws.on('finish',()=>ok());rs.pipe(ws)})
    if((await stat(dest)).size!==total)throw Error('incomplete copy')
    // Verify sha256 for patch
    if(isPatch){const {createHash}=await import('node:crypto');const hash=createHash('sha256');const manifestPath=srcPath.replace('.zip','.json');const manifest=JSON.parse(await readFile(manifestPath,'utf8'));await new Promise<void>((ok,fail)=>{const rs=createReadStream(dest);rs.on('data',c=>hash.update(c));rs.on('error',fail);rs.on('end',()=>ok());});if(hash.digest('hex')!==manifest.sha256)throw Error('patch hash mismatch')}
    const shown=Date.now()-t0;if(shown<1400)await sleep(1400-shown)  // long enough to be seen
-  }catch(e){closeSplash();main?.show();await dialog.showMessageBox(main!,{type:'error',title:card.appName,message:'Η ενημέρωση δεν κατέβηκε.',detail:String((e as Error).message??e)});return {ok:false,error:'copy_failed'}}
+  }catch(e){closeSplash();main?.show();await dialog.showMessageBox(main!,{type:'error',title:card.appName,message:L('updateFailed'),detail:String((e as Error).message??e)});return {ok:false,error:'copy_failed'}}
   // 2) "Εγκατάσταση…": the helper keeps the same splash while this app is closed and applies the update;
   // installer mode runs the full installer; patch mode extracts only app.asar+hq with rollback.
-  splashStatus('Εγκατάσταση…',null)
+  splashStatus(L('installing'),null)
   await writeFile(join(dir,'pending.json'),JSON.stringify({version:u.version,at:Date.now()}))
   // Run the helper from copies in the update folder (also its cwd): nothing inside the install folder may stay
   // open, or patch mode cannot replace app.asar.
@@ -237,6 +264,10 @@ async function start(){
  handler('state:get',()=>state.get());handler('state:getProject',(_e,s)=>state.getProject(slug(s)));handler('state:getRecentEvents',(_e,l)=>state.getRecentEvents(l===undefined?200:int(l,1,500)));handler('state:getTelemetryStatus',()=>state.getTelemetryStatus());handler('state:setActiveProject',(_e,s)=>state.setActiveProject(slug(s)))
  handler('timeline:query',(_e,q)=>state.query(logQuery(q)))
  handler('decisions:decidePlan',(_e,s,d,n)=>actions.decidePlan(slug(s),dec(d),str(n,800)));handler('decisions:decideApproval',(_e,s,id,d,n)=>actions.decideApproval(slug(s),str(id,100),dec(d),str(n,800)))
+ const feedbackDir=async()=>{const {activeProject}=await state.get();return activeProject&&isSlug(activeProject)?join(stateDir,'projects',activeProject):null} // HQ data dir (same place as plan.json and scripts/feedback.mjs), not the project's code folder
+ handler('feedback:list',async()=>{const f=await feedbackMod;if(!f)return [];const d=await feedbackDir();return d?f.readFeedback(d):[]})
+ handler('feedback:add',async(_e,p)=>{const f=await feedbackMod;if(!f)return NO_FB;if(!f.isFeedbackPaste(p))return {ok:false,error:'Invalid input'};const dir=await feedbackDir();return dir?f.addFeedback(dir,p):{ok:false,error:'No active project'}})
+ handler('feedback:decide',async(_e,d)=>{const f=await feedbackMod;if(!f)return NO_FB;if(!f.isFeedbackDecision(d))return {ok:false,error:'Invalid decision'};const dir=await feedbackDir();return dir?f.decideFeedback(dir,d):{ok:false,error:'No active project'}})
  handler('projects:list',()=>actions.list());handler('projects:load',(_e,s)=>actions.load(slug(s)));handler('projects:add',async(e,value)=>{try{const p=value===undefined?(await dialog.showOpenDialog(logs.get(e.sender.id)!,{defaultPath:location,properties:['openDirectory']})).filePaths[0]:str(value,1000);return p?await actions.add(p):{ok:false,error:'cancelled'}}catch{return {ok:false,error:'outside_workspace_or_missing'}}});handler('projects:new',async(_e,n,b)=>{try{return await actions.newProject(str(n,100),b===undefined?undefined:str(b,1000))}catch{return {ok:false,error:'cannot_create_project'}}})
  const pickerPath=join(repo,'app/src/renderer/src/office-coordinates.json');handler('coordinates:open',async(e)=>{if(app.isPackaged)throw Error('Dev only');const p=(await dialog.showOpenDialog(logs.get(e.sender.id)!,{defaultPath:pickerPath,filters:[{name:'Coordinates',extensions:['json']}],properties:['openFile']})).filePaths[0];if(!p)return null;const real=await realpath(p);if(!within(location,real)||(await stat(real)).size>120000)throw Error('Invalid coordinate file');const d=await readJson<unknown>(real,null);if(!validateCoordinates(d))throw Error('Invalid coordinates');return d})
  handler('coordinates:save',async(e,d)=>{if(app.isPackaged||!validateCoordinates(d))throw Error('Invalid coordinates');const p=(await dialog.showSaveDialog(logs.get(e.sender.id)!,{defaultPath:pickerPath,filters:[{name:'Coordinates',extensions:['json']}]})).filePath;if(!p)return null;const parent=await realpath(dirname(p));if(!within(location,parent)||!p.endsWith('.json'))throw Error('Save inside the workspace');await writeJson(p,d);return p})
@@ -244,10 +275,10 @@ async function start(){
  const extensionSource=async()=>tag+(await readFile(join(support,'.pi/extensions/iris-hq.ts'),'utf8')).replace('const HOOK_OVERRIDE: string | undefined = undefined',`const HOOK_OVERRIDE: string | undefined = ${JSON.stringify(join(support,'hooks/telemetry.mjs'))}`)
  handler('extension:status',async()=>{const prev=await readFile(extensionPath,'utf8').catch(()=>null);return {path:extensionPath,installed:!!prev?.startsWith(tag),source:await extensionSource()}})
  handler('extension:set',async(e,enabled)=>{if(typeof enabled!=='boolean')throw Error('Invalid extension action');const old=await readFile(extensionPath,'utf8').catch(()=>null);if(old&&!old.startsWith(tag))return {ok:false,error:'Existing unmanaged extension preserved'};if(!!old===enabled)return {ok:true};const target=await realpath(dirname(extensionPath)).catch(()=>null);if(!target||!within(location,target))return {ok:false,error:'Global extension location is outside the allowed workspace'};
-  const confirm=await dialog.showMessageBox(logs.get(e.sender.id)!,{type:'warning',buttons:['Cancel',enabled?'Install':'Remove'],defaultId:0,cancelId:0,message:`${enabled?'Install':'Remove'} the global Pi adapter?`,detail:extensionPath});if(confirm.response!==1)return {ok:false,error:'cancelled'};if(enabled)await writeFile(extensionPath,await extensionSource(),{flag:'wx'});else await unlink(extensionPath);return {ok:true}})
+  const confirm=await dialog.showMessageBox(logs.get(e.sender.id)!,{type:'warning',buttons:[L('extCancel'),enabled?L('extInstall'):L('extRemove')],defaultId:0,cancelId:0,message:enabled?L('extInstallQ'):L('extRemoveQ'),detail:extensionPath});if(confirm.response!==1)return {ok:false,error:'cancelled'};if(enabled)await writeFile(extensionPath,await extensionSource(),{flag:'wx'});else await unlink(extensionPath);return {ok:true}})
  handler('globalExtension:status',async()=>{const prev=await readFile(extensionPath,'utf8').catch(()=>null);return {path:extensionPath,installed:!!prev?.startsWith(tag),source:await extensionSource()}})
  handler('globalExtension:set',async(e,enabled)=>{if(typeof enabled!=='boolean')throw Error('Invalid extension action');const old=await readFile(extensionPath,'utf8').catch(()=>null);if(old&&!old.startsWith(tag))return {ok:false,error:'Existing unmanaged extension preserved'};if(!!old===enabled)return {ok:true};const target=await realpath(dirname(extensionPath)).catch(()=>null);if(!target||!within(location,target))return {ok:false,error:'Global extension location is outside the allowed workspace'};
-  const confirm=await dialog.showMessageBox(logs.get(e.sender.id)!,{type:'warning',buttons:['Cancel',enabled?'Install':'Remove'],defaultId:0,cancelId:0,message:`${enabled?'Install':'Remove'} the global Pi adapter?`,detail:extensionPath});if(confirm.response!==1)return {ok:false,error:'cancelled'};if(enabled)await writeFile(extensionPath,await extensionSource(),{flag:'wx'});else await unlink(extensionPath);return {ok:true}})
+  const confirm=await dialog.showMessageBox(logs.get(e.sender.id)!,{type:'warning',buttons:[L('extCancel'),enabled?L('extInstall'):L('extRemove')],defaultId:0,cancelId:0,message:enabled?L('extInstallQ'):L('extRemoveQ'),detail:extensionPath});if(confirm.response!==1)return {ok:false,error:'cancelled'};if(enabled)await writeFile(extensionPath,await extensionSource(),{flag:'wx'});else await unlink(extensionPath);return {ok:true}})
 
  // Iris Voice: Python subprocess; main routes its intents so they work whatever tab is open.
  async function voiceDecision(decision:'approve'|'reject'|'changes'){
@@ -271,19 +302,19 @@ async function start(){
   if(intent.action==='terminal'){const key=voiceKey(String(intent.text??''));if(key){tty.sendKeys(key);return}
    // "Σλας μόντελ" -> Pi's "/model" (picker), "σλας μόντελ σόνετ" -> "/model sonnet"; any spoken slash command is sent as a command, not as chat.
    const slash=slashCommand(String(intent.text??''))
-   if(slash){void piBusy().then(busy=>{if(busy){windowSend('voice:event',{type:'status',payload:{message:`Το Pi δουλεύει ακόμα — το ${slash} δεν στάλθηκε.`}});throw 'busy'}}).then(()=>ensurePi()).then(()=>tty.inject(slash)).catch(()=>{});return}
+   if(slash){void piBusy().then(busy=>{if(busy){windowSend('voice:event',{type:'status',payload:{message:L('piBusyCmd',{cmd:slash})}});throw 'busy'}}).then(()=>ensurePi()).then(()=>tty.inject(slash)).catch(()=>{});return}
    // "Άλλαξε το μοντέλο σε …" -> Pi's /model command (started if needed, not while Pi is working).
    const model=modelCommand(String(intent.text??''))
-   if(model){void piBusy().then(busy=>{if(busy){windowSend('voice:event',{type:'status',payload:{message:'Το Pi δουλεύει ακόμα — η αλλαγή μοντέλου δεν στάλθηκε.'}});throw 'busy'}}).then(()=>ensurePi()).then(()=>tty.inject(`/model ${model}`)).then(r=>{if(r.injected&&voice?.isReady())void voice.speak(`Αλλάζω το μοντέλο σε ${model.replace(/[-/]/g,' ')}.`).catch(()=>{})}).catch(()=>{});return}
+   if(model){void piBusy().then(busy=>{if(busy){windowSend('voice:event',{type:'status',payload:{message:L('piBusyModel')}});throw 'busy'}}).then(()=>ensurePi()).then(()=>tty.inject(`/model ${model}`)).then(r=>{if(r.injected&&voice?.isReady())void voice.speak(`Αλλάζω το μοντέλο σε ${model.replace(/[-/]/g,' ')}.`).catch(()=>{})}).catch(()=>{});return}
    // "Θίνκινγκ χάι" / "σκέψη μέτρια" / "χωρίς σκέψη" -> Pi's /think command (iris-hq extension), same path as /model.
    const level=thinkCommand(String(intent.text??''))
-   if(level){void piBusy().then(busy=>{if(busy){windowSend('voice:event',{type:'status',payload:{message:'Το Pi δουλεύει ακόμα — η αλλαγή σκέψης δεν στάλθηκε.'}});throw 'busy'}}).then(()=>ensurePi()).then(()=>tty.inject(`/think ${level}`)).then(r=>{if(r.injected&&voice?.isReady())void voice.speak(`Βάζω σκέψη ${level}.`).catch(()=>{})}).catch(()=>{});return}
-   const text=oneLine(intent.text);if(text)void piBusy().then(async busy=>{await ensurePi();const r=await(chatOn?tty.inject(text):tty.type(text));if(r.injected&&chatOn){voiceAsked=Date.now();if(busy)windowSend('voice:event',{type:'status',payload:{message:'Το Pi δουλεύει — το μήνυμα μπήκε στην ουρά.'}})}if(!r.injected)console.warn('[voice] Pi did not accept the text:',r.reason)}).catch(()=>{})}
+   if(level){void piBusy().then(busy=>{if(busy){windowSend('voice:event',{type:'status',payload:{message:L('piBusyThink')}});throw 'busy'}}).then(()=>ensurePi()).then(()=>tty.inject(`/think ${level}`)).then(r=>{if(r.injected&&voice?.isReady())void voice.speak(`Βάζω σκέψη ${level}.`).catch(()=>{})}).catch(()=>{});return}
+   const text=oneLine(intent.text);if(text)void piBusy().then(async busy=>{await ensurePi();const r=await(chatOn?tty.inject(text):tty.type(text));if(r.injected&&chatOn){voiceAsked=Date.now();if(busy)windowSend('voice:event',{type:'status',payload:{message:L('piQueued')}})}if(!r.injected)console.warn('[voice] Pi did not accept the text:',r.reason)}).catch(()=>{})}
   else if(intent.action==='hq_decision')void voiceDecision(intent.decision).catch(()=>({ok:false,text:'Σφάλμα στην απόφαση.'})).then(r=>{windowSend('voice:event',{type:'intent',payload:{action:'hq_result',...r}});void voice?.speak(r.text).catch(()=>{})})
  }
  const irisVoicePath=resolveVoiceDir(location,hqRoot)
- voice=createVoiceManager(irisVoicePath,onVoiceEvent)
- voice.start()
+ voice=createVoiceManager(irisVoicePath,onVoiceEvent,()=>prefs.lang)
+ if(voiceEnabled)voice.start()
  const vm=voice
  handler('voice:startListening',()=>vm.startListening())
  handler('voice:stopListening',()=>vm.stopListening())
@@ -302,7 +333,7 @@ async function start(){
  handler('voice:getChat',()=>chatOn);handler('voice:setChat',(_e,on)=>{if(typeof on!=='boolean')throw Error('Invalid value');chatOn=on;if(!on)voiceAsked=0;return chatOn})
 
  try{const pending=join(updateDir(),'pending.json'),p=JSON.parse(await readFile(pending,'utf8'));await unlink(pending)
-  if(app.isPackaged&&p.version===app.getVersion()&&Date.now()-p.at<600000){openSplash(`Η ενημέρωση ${p.version} ολοκληρώθηκε`,100)
+  if(app.isPackaged&&p.version===app.getVersion()&&Date.now()-p.at<600000){openSplash(L('updateDone',{version:p.version}),100)
    // Health signal: once the main window is ready-to-show, write ok.json so the patch helper knows the app started successfully.
    const writeOk=()=>writeFile(join(updateDir(),'ok.json'),JSON.stringify({version:app.getVersion()})).catch(()=>{})
    if(main&&!main.isDestroyed())main.once('ready-to-show',writeOk);else if(!main)app.once('browser-window-created',(_,w)=>w.once('ready-to-show',writeOk))

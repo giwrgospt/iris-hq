@@ -4,10 +4,11 @@ import card from '../card.generated.json'
 import {OFFICE_MAP,SPRITES} from '../officeAssets'
 import {EDGES,NODES,ROOM_REGIONS,ROOM_SEATS,WORK_HOME,shortest,type Point,type Room} from '../office-model'
 import {IrisBadge} from '../components/IrisBadge'
+import {useLang} from '../i18n'
 
 const lead=card.team[0].name
 const isRoom=(r:unknown):r is Room=>typeof r==='string'&&Object.hasOwn(card.rooms,r)
-function age(ts?:string,now=Date.now()){const n=Math.max(0,Math.floor((now-Date.parse(ts??''))/60000));return !Number.isFinite(n)?null:n<1?'now':n<60?`${n}m`:`${Math.floor(n/60)}h`}
+function age(ts?:string,now=Date.now(),nowLabel='now'){const n=Math.max(0,Math.floor((now-Date.parse(ts??''))/60000));return !Number.isFinite(n)?null:n<1?nowLabel:n<60?`${n}m`:`${Math.floor(n/60)}h`}
 const roomOf=(name:string|null)=>{const m=card.team.find(a=>a.name===name);return m?card.rooms[m.worksIn as Room]:''}
 const kindOf=(e:LogEvent)=>e.payload.subagentType?`${String(e.payload.subagentType)}: `:''
 // Ticker/inspector line: who goes where and why for subagent runs; generic otherwise.
@@ -26,6 +27,7 @@ function getRoom(member:typeof card.team[number],board:Board|null,row?:AgentStat
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n))
 const match=(a:Point,b:Point)=>a[0]===b[0]&&a[1]===b[1]
 function Walker({name,room,seat,row,selected,now,leaving,visible,onSelect,work}:{name:string;room:Room;seat:Point;row?:AgentState;selected:boolean;now:number;leaving:boolean;visible:boolean;onSelect:()=>void;work:boolean}){
+ const {t}=useLang()
  const [x,setX]=useState<{p:Point;pose:'front'|'side'|'back';right:boolean;ms:number;room:Room;moving:boolean}>({p:seat,pose:'front',right:false,ms:0,room,moving:false})
  const [from,setFrom]=useState<{at:Point;room:Room}>({at:seat,room})
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -42,12 +44,12 @@ function Walker({name,room,seat,row,selected,now,leaving,visible,onSelect,work}:
  const s=SPRITES[name], stale=work&&now-Date.parse(row?.heartbeat??row?.since??'')>900000;
  const text=row?.voice||row?.say||(row?.state==='working'&&row.task?clip(row.task):undefined);return <div className={'walker '+(x.moving?'moving ':'')+(stale?'stale ':'')+(leaving&&x.moving?'leaving ':'')} data-member={name} data-room={x.room} data-moving={x.moving} data-pose={x.pose} data-right={x.right} style={{left:`${x.p[0]}%`,top:`${x.p[1]}%`,zIndex:Math.round(x.p[1]*10),transitionDuration:`${x.ms}ms`}}>
   {text&&<span className="bubble" title={row?.task} style={{borderColor:s?.colour}}>{text}</span>}
-  {stale&&<small className="age-tag">{age(row?.heartbeat??row?.since,now)}</small>}
-  <button aria-label={`Inspect ${name}`} title={name} className={'sprite '+(selected?'selected':'')} onClick={onSelect} style={{'--member':s?.colour??'var(--accent)'} as React.CSSProperties}><img src={s?.[x.pose]} alt="" style={{transform:x.right?'scaleX(-1)':undefined}}/></button>
+  {stale&&<small className="age-tag">{age(row?.heartbeat??row?.since,now,t('office.now'))}</small>}
+  <button aria-label={t('office.inspect',{name})} title={name} className={'sprite '+(selected?'selected':'')} onClick={onSelect} style={{'--member':s?.colour??'var(--accent)'} as React.CSSProperties}><img src={s?.[x.pose]} alt="" style={{transform:x.right?'scaleX(-1)':undefined}}/></button>
  </div>
 }
 export default function Office({project,liveSession,events,sweep}:{project:Board|null;liveSession:boolean;events:LogEvent[];sweep:boolean}){
- const [overlay,setOverlay]=useState(false),[inspect,setInspect]=useState(''),[now,setNow]=useState(Date.now())
+ const {t}=useLang(),[overlay,setOverlay]=useState(false),[inspect,setInspect]=useState(''),[now,setNow]=useState(Date.now())
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),800);return()=>clearInterval(timer)},[])
 
  const groups=Object.values(project?.agents.agents??{});const finishTimes=groups.filter(a=>a.state==='completed').map(a=>Date.parse(a.since));const completed=finishTimes.filter(t=>now-t>=2400).join(',');const timeSlice=liveSession?Math.floor(now/25000):0
@@ -62,14 +64,14 @@ export default function Office({project,liveSession,events,sweep}:{project:Board
  })},[project,completed,timeSlice]);
  const member=card.team.find(m=>m.name===inspect), sprite=member?SPRITES[member.name]:undefined;
  return <section className="office-view">
-  <header className="screen-head"><div><p className="kicker">OPERATIONS FLOOR&nbsp; / &nbsp;01</p><h1>Office</h1></div><div className="grow"/><div className="agent-strip">{card.team.map(m=>{const last=events.find(e=>e.agent===m.name),st=project?.agents.agents[m.name]?.state??'idle',a=last?age(last.ts,now):null;return <button key={m.name} className={'agent-chip '+st} onClick={()=>setInspect(m.name)} title={last?`${memo(last)} · ${a}`:'Καμία δραστηριότητα'} style={{'--member':SPRITES[m.name]?.colour??'var(--accent)'} as React.CSSProperties}><img src={SPRITES[m.name]?.portrait} alt=""/><span><strong>{m.name}</strong><small>{last?`${a} · ${clip(last.type==='spawn'||last.type==='done'?String(last.payload.description??last.type):last.type.replaceAll('_',' '),22)}`:st}</small></span></button>})}</div><IrisBadge/>{(import.meta.env.DEV||new URLSearchParams(location.search).has('devtools'))&&<button aria-pressed={overlay} onClick={()=>setOverlay(!overlay)}>Coordinates</button>}</header>
-  {(!project||project.project.slug===LIVE_PROJECT)&&<p className="banner">Live session: βλέπεις τη ζωντανή δραστηριότητα του Pi χωρίς project. Για ξεχωριστό board ανά project, πρόσθεσέ το στα Projects.</p>}
-  <div className="office-grid"><div className="map-wrap"><div className={'map '+(liveSession&&!sweep?'lit':'dim')} data-lights={liveSession&&!sweep?'on':'off'}><img className="floor" src={OFFICE_MAP} alt="Top-down operations floor"/>
+  <header className="screen-head"><div><p className="kicker">{t('office.kicker')}&nbsp; / &nbsp;01</p><h1>{t('office.title')}</h1></div><div className="grow"/><div className="agent-strip">{card.team.map(m=>{const last=events.find(e=>e.agent===m.name),st=project?.agents.agents[m.name]?.state??'idle',a=last?age(last.ts,now,t('office.now')):null;return <button key={m.name} className={'agent-chip '+st} onClick={()=>setInspect(m.name)} title={last?`${memo(last)} · ${a}`:t('office.noActivity')} style={{'--member':SPRITES[m.name]?.colour??'var(--accent)'} as React.CSSProperties}><img src={SPRITES[m.name]?.portrait} alt=""/><span><strong>{m.name}</strong><small>{last?`${a} · ${clip(last.type==='spawn'||last.type==='done'?String(last.payload.description??last.type):last.type.replaceAll('_',' '),22)}`:st}</small></span></button>})}</div><IrisBadge/>{(import.meta.env.DEV||new URLSearchParams(location.search).has('devtools'))&&<button aria-pressed={overlay} onClick={()=>setOverlay(!overlay)}>{t('office.coords')}</button>}</header>
+  {(!project||project.project.slug===LIVE_PROJECT)&&<p className="banner">{t('office.live')}</p>}
+  <div className="office-grid"><div className="map-wrap"><div className={'map '+(liveSession&&!sweep?'lit':'dim')} data-lights={liveSession&&!sweep?'on':'off'}><img className="floor" src={OFFICE_MAP} alt={t('office.mapAlt')}/>
    {Object.keys(ROOM_REGIONS).map(r=>{const k=r as Room;const [x,y,w,h]=ROOM_REGIONS[k];return <div key={k} className="room-hit" title={card.rooms[k]} style={{left:`${x}%`,top:`${y}%`,width:`${w}%`,height:`${h}%`}}><span>{card.rooms[k]}</span></div>})}
    {liveSession&&placements.map(({m,room,seat,row,leaving,alert})=><div className={'actor '+(alert??'')} key={m.name}><Walker name={m.name} row={row} seat={seat} room={room} selected={inspect===m.name} now={now} visible={liveSession} leaving={leaving} work={row?.state==='working'} onSelect={()=>setInspect(m.name)}/></div>)}
    {overlay&&<svg viewBox="0 0 100 100" preserveAspectRatio="none" className="map-overlay">{EDGES.map(([a,b])=><line key={a+b} x1={NODES[a][0]} y1={NODES[a][1]} x2={NODES[b][0]} y2={NODES[b][1]} stroke="#8ceede" strokeWidth=".22"/>)}{Object.entries(WORK_HOME).map(([n,[x,y]])=><g key={n}><circle cx={x} cy={y} r=".6" fill="#bb9bfc"/><text x={x+1} y={y} fill="white" fontSize="1.9">{n}</text></g>)}</svg>}
   </div></div></div>
-  {member&&<div className="backdrop" onClick={()=>setInspect('')}><article role="dialog" aria-modal="true" aria-label={`Inspect ${member.name}`} className="dialog person-dialog" onClick={e=>e.stopPropagation()}>
-   <button className="close" onClick={()=>setInspect('')} aria-label="Close inspector">×</button><h2>{member.name}</h2><p>{member.role} · {project?.agents.agents[member.name]?.state??'idle'}</p><div className="inspector-art"><img src={sprite?.portraitLarge} alt="Character portrait"/>{(['front','side','back'] as const).map(p=><img key={p} src={sprite?.[p]} alt={p}/>)}</div><p>{project?.agents.agents[member.name]?.task??'No active task'}</p><ul>{events.filter(e=>e.agent===member.name).slice(0,10).map((e,i)=><li key={i}><small className="muted">{age(e.ts,now)} · {new Date(e.ts).toLocaleTimeString('el-GR',{hour:'2-digit',minute:'2-digit'})}</small> {memo(e)}</li>)}</ul></article></div>}
+  {member&&<div className="backdrop" onClick={()=>setInspect('')}><article role="dialog" aria-modal="true" aria-label={t('office.inspect',{name:member.name})} className="dialog person-dialog" onClick={e=>e.stopPropagation()}>
+   <button className="close" onClick={()=>setInspect('')} aria-label={t('office.closeInspector')}>×</button><h2>{member.name}</h2><p>{member.role} · {project?.agents.agents[member.name]?.state??'idle'}</p><div className="inspector-art"><img src={sprite?.portraitLarge} alt={t('office.portrait')}/>{(['front','side','back'] as const).map(p=><img key={p} src={sprite?.[p]} alt={p}/>)}</div><p>{project?.agents.agents[member.name]?.task??t('office.noTask')}</p><ul>{events.filter(e=>e.agent===member.name).slice(0,10).map((e,i)=><li key={i}><small className="muted">{age(e.ts,now,t('office.now'))} · {new Date(e.ts).toLocaleTimeString('el-GR',{hour:'2-digit',minute:'2-digit'})}</small> {memo(e)}</li>)}</ul></article></div>}
  </section>
 }

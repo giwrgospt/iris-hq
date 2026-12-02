@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
+import type { Lang } from '../contracts'
 import type { VoiceEvent, VoiceAction, VoiceConfig, VoiceState, VoiceStatus } from '../contracts'
 
 export type VoiceManager = ReturnType<typeof createVoiceManager>
@@ -9,7 +10,8 @@ type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void;
 
 // Spawns iris-voice/iris_ipc_bridge.py and speaks newline-delimited JSON with it.
 // stdout = protocol only; stderr = Python logs (console only, never shown as UI errors).
-export function createVoiceManager(irisVoicePath: string, sendEvent: (event: VoiceEvent) => void) {
+export function createVoiceManager(irisVoicePath: string, sendEvent: (event: VoiceEvent) => void, getLang: () => Lang = () => 'el') {
+  const en = () => getLang() === 'en'
   let child: ChildProcessWithoutNullStreams | null = null
   let buffer = ''
   let requestId = 0
@@ -39,10 +41,11 @@ export function createVoiceManager(irisVoicePath: string, sendEvent: (event: Voi
 
   function start() {
     if (child) return
+    stopping = false
     const pythonExe = resolve(irisVoicePath, 'venv/Scripts/python.exe')
     const bridgeScript = resolve(irisVoicePath, 'iris_ipc_bridge.py')
     for (const [what, path] of [['Python', pythonExe], ['Bridge script', bridgeScript]] as const)
-      if (!existsSync(path)) { emit({ type: 'error', payload: { message: `Η φωνή δεν είναι εγκατεστημένη σε αυτόν τον υπολογιστή (λείπει ${what === 'Python' ? 'το Python της φωνής' : 'το iris_ipc_bridge.py'}: ${path}). Το HQ δουλεύει κανονικά χωρίς φωνή· οδηγίες στο Settings.` } }); return }
+      if (!existsSync(path)) { emit({ type: 'error', payload: { message: en() ? `Voice is not installed on this computer (missing ${what === 'Python' ? 'the voice Python' : 'iris_ipc_bridge.py'}: ${path}). HQ works normally without voice; see Settings.` : `Η φωνή δεν είναι εγκατεστημένη σε αυτόν τον υπολογιστή (λείπει ${what === 'Python' ? 'το Python της φωνής' : 'το iris_ipc_bridge.py'}: ${path}). Το HQ δουλεύει κανονικά χωρίς φωνή· οδηγίες στο Settings.` } }); return }
 
     const proc = spawn(pythonExe, [bridgeScript], {
       cwd: irisVoicePath,
@@ -66,7 +69,7 @@ export function createVoiceManager(irisVoicePath: string, sendEvent: (event: Voi
       for (const [, p] of pending) { clearTimeout(p.timeout); p.reject(new Error('Iris Voice stopped')) }
       pending.clear()
       emit({ type: 'status', payload: { listening: false, voice_active: false, exited: true } as VoiceStatus })
-      if (code !== 0 && !stopping) emit({ type: 'error', payload: { message: `Iris Voice σταμάτησε (code=${code}, signal=${signal}). Δες iris-voice log.` } })
+      if (code !== 0 && !stopping) emit({ type: 'error', payload: { message: en() ? `Iris Voice stopped (code=${code}, signal=${signal}). Check the iris-voice log.` : `Iris Voice σταμάτησε (code=${code}, signal=${signal}). Δες iris-voice log.` } })
     })
     proc.on('error', err => emit({ type: 'error', payload: { message: `Iris Voice process error: ${err.message}` } }))
   }
@@ -87,7 +90,7 @@ export function createVoiceManager(irisVoicePath: string, sendEvent: (event: Voi
 
   function send(action: VoiceAction): Promise<any> {
     const proc = child
-    if (!proc?.stdin.writable) return Promise.reject(new Error('Η Iris Voice δεν τρέχει'))
+    if (!proc?.stdin.writable) return Promise.reject(new Error(en() ? 'Iris Voice is not running' : 'Η Iris Voice δεν τρέχει'))
     return new Promise((resolve, reject) => {
       const id = ++requestId
       const timeout = setTimeout(() => { pending.delete(id); reject(new Error(`Timeout: ${action.type}`)) }, 15000)
@@ -102,10 +105,12 @@ export function createVoiceManager(irisVoicePath: string, sendEvent: (event: Voi
     stop: () => {
       if (!child) return
       stopping = true
+      if (sync) { clearInterval(sync); sync = null }
       const proc = child
       send({ type: 'shutdown', payload: {} }).catch(() => {})
       setTimeout(() => { if (!proc.killed) proc.kill() }, 1500)
     },
+    isRunning: () => !!child,
     isReady: () => state.ready,
     getState: (): VoiceState => ({ ...state, status: { ...state.status } }),
     startListening: () => { userPaused = false; return send({ type: 'start_listening', payload: {} }) },

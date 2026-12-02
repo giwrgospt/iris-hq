@@ -7,6 +7,13 @@ raw/
 .satoru/events/*.ndjson
 .satoru/projects/*/*.json
 .satoru/session-map.json
+# Per-user secrets and settings (phone token, ntfy topics, prefs, voice, backups)
+.satoru/mobile.json
+.satoru/remote.json
+.satoru/prefs.json
+.satoru/voice.json
+.satoru/backups/
+.satoru/*.tmp-*
 .satoru/spawn-queue.json
 .satoru/spike/
 .satoru/chromium/
@@ -16,3 +23,4 @@ raw/
 *.tmp-*
 app/.satoru/
 app/*.log
+app/build/THIRD_PARTY_NOTICES.txt

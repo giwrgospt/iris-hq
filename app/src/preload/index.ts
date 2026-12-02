@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type {API, VoiceMode, VoiceConfig} from '../contracts'
+import type {API, VoiceMode, VoiceConfig, FeedbackDecision, FeedbackPaste} from '../contracts'
 const call=(name:string)=>(...args:unknown[])=>ipcRenderer.invoke(name,...args)
 const listen=<T>(name:string)=>(fn:(v:T)=>void)=>{const listener=(_event:unknown,value:T)=>fn(value);ipcRenderer.on(name,listener);return ()=>{ipcRenderer.removeListener(name,listener)}}
 const api:API={
@@ -10,6 +10,8 @@ const api:API={
  projects:{list:call('projects:list'),load:call('projects:load'),add:call('projects:add'),new:call('projects:new')},
  decisions:{decidePlan:call('decisions:decidePlan'),decideApproval:call('decisions:decideApproval')},
  timeline:{query:call('timeline:query')},globalExtension:{status:call('extension:status'),set:call('extension:set')},
+ remote:{get:call('remote:get'),set:(enabled:boolean)=>call('remote:set')(enabled),test:call('remote:test')},
+ mobile:{get:call('mobile:get'),set:(enabled:boolean)=>call('mobile:set')(enabled),rotateKey:call('mobile:rotateKey')},
  voice:{
   onEvent:listen('voice:event'),
   startListening:call('voice:startListening'),
@@ -29,6 +31,8 @@ const api:API={
   cancelTimer:(id:number)=>call('voice:cancelTimer')(id),
   listDevices:call('voice:listDevices'),
  },
- about:{info:call('about:info'),openLogs:call('about:openLogs')}
+ about:{info:call('about:info'),openLogs:call('about:openLogs')},
+ prefs:{get:call('prefs:get'),set:(patch)=>call('prefs:set')(patch),onChange:listen('prefs:changed')},
+ feedback:{list:call('feedback:list'),decide:(decision:FeedbackDecision)=>call('feedback:decide')(decision),add:(paste:FeedbackPaste)=>call('feedback:add')(paste)}
 }
 contextBridge.exposeInMainWorld('api',api)

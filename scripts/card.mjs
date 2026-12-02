@@ -21,7 +21,7 @@ export function parseCard(text) {
     if(!['command','workspace','server','briefing'].includes(worksIn)) fail(`invalid work room: ${name} → ${worksIn}`);
     return {name,role,worksIn,character,...(details && details!=='-' ? {details} : {})};
   });
-  if(team.length<2 || team.length>9) fail('expected 2–9 members');
+  if(team.length<2 || team.length>10) fail('expected 2–10 members');
   if(new Set(team.map(x=>x.name)).size!==team.length) fail('duplicate member name');
   if(team[0].role!=='lead' || team.filter(x=>x.role==='lead').length!==1) fail('exactly one lead is required and must be first');
   const rooms={};

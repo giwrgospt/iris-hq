@@ -6,6 +6,15 @@ import { setupItems, resolveVoiceDir } from '../setup.ts'
 const ws = join('C:', 'Users', 'someone', 'ai-workspace')
 
 describe('setupItems', () => {
+  it('lang en gives English labels and pi fix mentions pi.dev; default is Greek', () => {
+    const en = setupItems(ws, false, () => false, undefined, 'en')
+    const el = setupItems(ws, false, () => false)
+    expect(en.find(i => i.id === 'pi').fix).toContain('pi.dev')
+    expect(en.every((i, n) => i.label !== el[n].label)).toBe(true)
+    expect(en.every(i => !/[Ͱ-Ͽ]/.test(i.label))).toBe(true)
+    expect(el.some(i => /[Ͱ-Ͽ]/.test(i.label))).toBe(true)
+  })
+
   it('a bare computer: everything missing, workspace and Pi are required', () => {
     const items = setupItems(ws, false, () => false)
     expect(items.map(i => [i.id, i.ok, i.required])).toEqual([

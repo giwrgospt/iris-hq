@@ -1,8 +1,10 @@
 import {useEffect,useRef,useState} from 'react'
 import card from '../card.generated.json'
-import type {AppInfo} from '../../../contracts'
+import type {AppInfo,Lang} from '../../../contracts'
+import {useLang} from '../i18n'
 
 export default function About({close}:{close:()=>void}){
+ const {t,lang,setPrefs}=useLang()
  const [info,setInfo]=useState<AppInfo|null>(null),[error,setError]=useState<string|null>(null)
 
  const closeRef=useRef(close);closeRef.current=close
@@ -19,19 +21,23 @@ export default function About({close}:{close:()=>void}){
 
  return <div className="backdrop" onClick={close}>
   <div className="dialog" onClick={e=>e.stopPropagation()}>
-   <button className="close" onClick={close}>×</button>
+   <button className="close" aria-label={t('about.close')} onClick={close}>×</button>
    <h2>{card.appName}</h2>
-   {error?<p className="failure">{error}</p>:!info?<p className="muted">Φόρτωση…</p>:<>
-    <p style={{marginBottom:12}}><strong>Έκδοση:</strong> {info.version}</p>
-    <p style={{marginBottom:12}}><strong>Licence:</strong> {info.license}</p>
+   {error?<p className="failure">{error}</p>:!info?<p className="muted">{t('about.loading')}</p>:<>
+    <p style={{marginBottom:12}}><strong>{t('about.version')}</strong> {info.version}</p>
+    <p style={{marginBottom:12}}><strong>{t('about.license')}</strong> {info.license}</p>
     <section style={{marginBottom:12}}>
-     <p><strong>Φάκελος logs:</strong></p>
+     <p><strong>{t('about.logs')}</strong></p>
      <code style={{display:'block',padding:8,background:'#0d0a16',border:'1px solid var(--border)',borderRadius:4,marginTop:6,marginBottom:6,wordBreak:'break-all'}}>{info.logDir}</code>
-     <button onClick={openLogs}>Άνοιγμα φακέλου logs</button>
+     <button onClick={openLogs}>{t('about.openLogs')}</button>
     </section>
-    <p style={{marginBottom:12}}><strong>Φάκελος backups:</strong><br/><code style={{fontSize:11,color:'#c8b8dc'}}>{info.backupDir}</code></p>
-    <p className="muted" style={{fontSize:12,marginBottom:12}}>Οι ενημερώσεις έρχονται αυτόματα από το GitHub.</p>
-    <p className="muted" style={{fontSize:12}}>Οι άδειες των βιβλιοθηκών τρίτων βρίσκονται στο <code>THIRD_PARTY_NOTICES.txt</code> μέσα στον φάκελο εγκατάστασης.</p>
+    <p style={{marginBottom:12}}><strong>{t('about.backups')}</strong><br/><code style={{fontSize:11,color:'#c8b8dc'}}>{info.backupDir}</code></p>
+    <p className="muted" style={{fontSize:12,marginBottom:12}}>{t('about.updates')}</p>
+    <p className="muted" style={{fontSize:12}}>{t('about.notices',{file:'THIRD_PARTY_NOTICES.txt'})}</p>
+    <div role="radiogroup" aria-label={t('about.language')} style={{display:'flex',gap:8,alignItems:'center',marginTop:12}}>
+     <strong>{t('about.language')}:</strong>
+     {(['el','en'] as Lang[]).map(l=><button key={l} type="button" role="radio" aria-checked={lang===l} className={lang===l?'primary':''} onClick={()=>void setPrefs({lang:l})}>{l==='el'?'Ελληνικά':'English'}</button>)}
+    </div>
    </>}
   </div>
  </div>

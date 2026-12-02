@@ -2,6 +2,20 @@ export type Project = {slug:string;name:string;path:string}
 export type AppInfo = {version:string;license:string;logDir:string;backupDir:string}
 // Board for live Pi activity when no registered project matches (written by hooks/telemetry.mjs LIVE).
 export const LIVE_PROJECT='live-session'
+export type Lang='el'|'en'
+export type AgentChoice='pi'|'claude-code'|'hermes'|'other'
+export type Prefs={lang:Lang;agent:AgentChoice|null;onboarded:boolean}
+export const LANGS:readonly Lang[]=['el','en']
+export const AGENTS:readonly AgentChoice[]=['pi','claude-code','hermes','other']
+export function cleanPrefsPatch(v:unknown):Partial<Prefs>{
+ const o=(v&&typeof v==='object'?v:{}) as Record<string,unknown>,r:Partial<Prefs>={}
+ if(LANGS.includes(o.lang as Lang))r.lang=o.lang as Lang
+ if(o.agent===null||AGENTS.includes(o.agent as AgentChoice))r.agent=o.agent as AgentChoice|null
+ if(typeof o.onboarded==='boolean')r.onboarded=o.onboarded
+ return r
+}
+export type RemoteStatus = { enabled: boolean; server: string; notifyTopic: string; subscribeUrl: string; connected: boolean; lastError: string | null }
+export type MobileStatus = { enabled: boolean; port: number; tailscale: 'missing' | 'stopped' | 'serving'; pairUrl: string | null; lastError: string | null }
 export type AgentState = {state:'idle'|'working'|'completed'|'briefing'|'meeting'|'approval'|'blocked';task?:string;say?:string;since:string;heartbeat?:string;intendedRoom?:string;voice?:string;pinTs?:string}
 export type Task = {id:string;title:string;owner:string;status:'planned'|'in-progress'|'in-review'|'review'|'blocked'|'done';files?:string[];verified?:boolean;since?:string}
 export type Decision = 'approve'|'changes'|'reject'|'discuss'
@@ -130,6 +144,20 @@ export type VoiceResponse =
 
 export type SetupItem={id:string;label:string;ok:boolean;required:boolean;fix:string}
 
+// Feedback contract
+export type FeedbackSource = 'reddit' | 'hn' | 'github' | 'devto' | 'x' | 'linkedin' | 'insomnia' | 'other'
+export type FeedbackKind = 'bug' | 'idea' | 'noise' | 'unclassified'
+export type FeedbackStatus = 'new' | 'triaged' | 'approved' | 'rejected'
+export type Recommendation = 'worth' | 'maybe' | 'no'
+export interface FeedbackVerdict { agent: string; verdict: 'reproduced' | 'not-reproduced' | 'worth' | 'maybe' | 'no' | 'info'; note: string; evidence?: string; at: string }
+export interface FeedbackItem { id: string; source: FeedbackSource; url: string; author: string; text: string; createdAt: string; postRef: string; kind: FeedbackKind; groupId?: string; verdicts: FeedbackVerdict[]; recommendation?: Recommendation; recommendationNote?: string; status: FeedbackStatus; decidedAt?: string; draftPath?: string }
+export interface FeedbackFile { version: 1; items: FeedbackItem[] }
+export interface FeedbackDecision { id: string; decision: 'approve' | 'reject'; target?: 'plan' | 'issue' }
+export interface FeedbackDecideResult { ok: boolean; item?: FeedbackItem; draftPath?: string; error?: string }
+export type FeedbackPastePlatform = 'linkedin' | 'x' | 'insomnia' | 'other'
+export interface FeedbackPaste { platform: FeedbackPastePlatform; url: string; author?: string; text: string }
+export interface FeedbackAddResult { ok: boolean; item?: FeedbackItem; error?: string }
+
 export interface API {
  health():Promise<{ok:true}>
  checkSetup():Promise<SetupItem[]>
@@ -146,8 +174,12 @@ export interface API {
  coordinates:{open():Promise<unknown>;save(data:unknown):Promise<string|null>}
  projects:{list():Promise<(Project&{branch:string|null;dirty:boolean|null})[]>;load(slug:string):Promise<ActionResult>;add(path?:string):Promise<ActionResult>;'new'(name:string,base?:string):Promise<ActionResult>}
  decisions:{decidePlan(slug:string,decision:Decision,note:string):Promise<ActionResult>;decideApproval(slug:string,id:string,decision:Decision,note:string):Promise<ActionResult>}
+ remote:{get():Promise<RemoteStatus>;set(enabled:boolean):Promise<RemoteStatus>;test():Promise<{ok:boolean;error?:string}>}
+ mobile:{get():Promise<MobileStatus>;set(enabled:boolean):Promise<MobileStatus>;rotateKey():Promise<MobileStatus>}
  timeline:{query(filter:LogQuery):Promise<{events:LogEvent[];next:LogCursor|null}>}
  globalExtension:{status():Promise<{path:string;installed:boolean;source:string|null}>;set(enabled:boolean):Promise<ActionResult>}
  voice:{onEvent(fn:(event:VoiceEvent)=>void):()=>void;startListening():Promise<void>;stopListening():Promise<void>;setMode(mode:VoiceMode):Promise<void>;setConfig(config:Partial<VoiceConfig>):Promise<VoiceConfig>;injectText(text:string):Promise<void>;speak(text:string):Promise<void>;stopSpeaking():Promise<void>;getStatus():Promise<VoiceStatus>;getState():Promise<VoiceState>;getAnnounce():Promise<boolean>;setAnnounce(on:boolean):Promise<boolean>;getChat():Promise<boolean>;setChat(on:boolean):Promise<boolean>;listTimers():Promise<{timers:TimerInfo[]}>;cancelTimer(id:number):Promise<{ok:boolean}>;listDevices():Promise<VoiceDevice[]>}
+ prefs:{get():Promise<Prefs>;set(patch:Partial<Prefs>):Promise<Prefs>;onChange(fn:(p:Prefs)=>void):()=>void}
+ feedback:{list():Promise<FeedbackItem[]>;decide(decision:FeedbackDecision):Promise<FeedbackDecideResult>;add(paste:FeedbackPaste):Promise<FeedbackAddResult>}
 }
 declare global {interface Window {api:API}}

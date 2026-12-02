@@ -14,6 +14,10 @@ Iris HQ is a **Windows desktop application** that runs alongside the Pi coding a
 - **Embedded terminal**: Run Pi sessions without leaving the app
 - **Updates**: Installed copies check GitHub Releases for updates (20 s after launch, then every 4 h), download in the background, and install when you click the update button
 
+## Language / Γλώσσα
+
+On first run, Iris HQ suggests your Windows display language (Greek or English). You can change it anytime in **About** or the tray menu. The Iris voice (speech recognition and spoken replies) stays Greek-only.
+
 ## Features
 
 - Pixel-art workspace with real-time agent telemetry
@@ -29,8 +33,9 @@ Iris HQ is a **Windows desktop application** that runs alongside the Pi coding a
 **Requirements:**
 - Windows 10 or 11
 - Node.js 20+ (download from [nodejs.org](https://nodejs.org))
-- Pi coding agent: `npm install -g @earendil-works/pi-coding-agent`
-- A model provider key (OpenAI, Anthropic, NVIDIA, etc.; configure Pi per [pi.dev](https://pi.dev))
+- **[Pi coding agent](https://pi.dev)** (required): `npm install -g @earendil-works/pi-coding-agent`
+  - If you use Claude Code or Hermes, Pi can run with Claude. See https://pi.dev for setup.
+- A model provider key (OpenAI, Anthropic, NVIDIA, etc.; configure per [pi.dev](https://pi.dev))
 
 **Steps:**
 
@@ -57,6 +62,15 @@ cd app && npm run typecheck && npm test && npm run build && npm run build:app
 ```
 
 The installer is saved in `release/`.
+
+## Phone and notifications
+
+Optional, off by default. Two separate features, both set up from **Settings → Phone**:
+
+- **Notifications (ntfy):** plan approvals arrive on your phone with Approve / Reject buttons. Needs the free ntfy app.
+- **Phone page (Tailscale):** a small HQ page on your phone with the board, approvals and messages to Pi. Needs your own Tailscale account on the PC and the phone.
+
+Keys are created randomly on your PC the first time and stored only there (never in the repo). Treat the pairing link as a password: it lets the phone type into the Pi terminal. Notifications go through the public ntfy.sh by default, so anyone who learns your topic can read their titles. Setup and security details: [docs/mobile.md](docs/mobile.md).
 
 ## Limitations
 

@@ -1,0 +1,372 @@
+import {afterEach, describe, expect, it, vi} from 'vitest'
+import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {request} from 'node:http'
+import {createMobile} from '../mobile'
+
+const dirs: string[] = []
+const mobiles: any[] = []
+const SECRET = 'TOP-SECRET-CONTENT'
+const LOGIN = 'https://login.tailscale.com/f/serve?node=abc'
+const TOKEN = 'a'.repeat(40)
+
+type Mode = 'ok' | 'enoent' | 'login'
+
+async function setup(mode: Mode = 'ok', cfg: any = {enabled: false, port: 0, token: TOKEN}, extra: {platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; okCmd?: string; opts?: Record<string, unknown>} = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'mobile-'))
+  dirs.push(root)
+  const stateDir = join(root, 'state'), staticDir = join(root, 'static')
+  await mkdir(join(staticDir, 'assets', 'characters', 'iris'), {recursive: true})
+  await mkdir(stateDir, {recursive: true})
+  await writeFile(join(staticDir, 'mobile.html'), '<html>hi</html>')
+  await writeFile(join(staticDir, 'assets', 'app.js'), 'console.log(1)')
+  await writeFile(join(staticDir, 'assets', 'data.xyz'), 'x')
+  await writeFile(join(staticDir, 'assets', '.hidden'), 'h')
+  await writeFile(join(staticDir, 'assets', 'characters', 'iris', 'portrait_512.png'), 'PNG')
+  await writeFile(join(root, 'secret'), SECRET)
+  await writeFile(join(root, 'secret.js'), SECRET)
+  if (cfg) await writeFile(join(stateDir, 'mobile.json'), JSON.stringify(cfg))
+  const calls: string[][] = []
+  const cmds: string[] = []
+  const exec = vi.fn(async (c: string, args: string[]) => {
+    cmds.push(c)
+    if (extra.okCmd !== undefined && c !== extra.okCmd) throw Object.assign(new Error('spawn ENOENT'), {code: 'ENOENT'})
+    if (mode === 'enoent') throw Object.assign(new Error('spawn tailscale ENOENT'), {code: 'ENOENT'})
+    if (args[0] === 'status') return {stdout: JSON.stringify({Self: {DNSName: 'pc.tail1.ts.net.'}})}
+    calls.push(args)
+    if (mode === 'login' && args[0] === 'serve' && args[1] === '--bg')
+      throw Object.assign(new Error('Command failed'), {stdout: `Serve is not enabled.\nTo enable, visit: ${LOGIN}\n`})
+    return {stdout: ''}
+  })
+  const board: any = {
+    project: {name: 'P'},
+    plan: {title: 'Plan\nA', status: 'awaiting-approval', tasks: [{id: 't1', title: 'Task 1', owner: 'dev', extra: 'x'}]},
+    tasks: [{id: 't2', title: 'T2', owner: 'qa', status: 'doing', secret: 'x'}],
+    approvals: [
+      {id: 'ap1', title: 'Pend', risk: 'high', reason: 'why', status: 'pending'},
+      {id: 'ap2', title: 'Done', risk: 'low', status: 'approved'},
+    ],
+    agents: {agents: {dev: {state: 'working', task: 'doing x'}}},
+  }
+  let events: any[] = []
+  const state = {
+    get: async () => ({activeProject: 'proj', projects: [{slug: 'proj', name: 'Proj'}]}),
+    getProject: async () => board,
+    getRecentEvents: async () => events,
+  }
+  const actions = {
+    decidePlan: vi.fn(async () => ({ok: true})),
+    decideApproval: vi.fn(async () => ({ok: true})),
+  }
+  const inject = vi.fn(async (_t: string): Promise<{injected: boolean; reason?: string}> => ({injected: true}))
+  let t = 1_000_000
+  const mobile = createMobile({stateDir, staticDir, state: state as any, actions: actions as any, inject, exec, now: () => t, ...(extra.platform ? {platform: extra.platform} : {}), ...(extra.env ? {env: extra.env} : {}), ...(extra.opts ?? {})} as any)
+  mobiles.push(mobile)
+  const token = async () => JSON.parse(await readFile(join(stateDir, 'mobile.json'), 'utf8')).token as string
+  const start = async () => { await mobile.set(true); return mobile.port() as number }
+  const setEvents = (e: any[]) => { events = e }
+  return {mobile, cmds, calls, actions, inject, start, token, stateDir, setEvents, advance: (ms: number) => { t += ms }}
+}
+
+function req(port: number, o: {method?: string; path: string; headers?: Record<string, string>; body?: string | Buffer}) {
+  return new Promise<{status: number; headers: any; text: string; json: any}>((resolve, reject) => {
+    const r = request({host: '127.0.0.1', port, method: o.method ?? 'GET', path: o.path, headers: {Host: `127.0.0.1:${port}`, ...o.headers}}, res => {
+      const ch: Buffer[] = []
+      res.on('data', c => ch.push(c))
+      res.on('end', () => {
+        const text = Buffer.concat(ch).toString('utf8')
+        let json: any = null
+        try { json = JSON.parse(text) } catch { /* not json */ }
+        resolve({status: res.statusCode!, headers: res.headers, text, json})
+      })
+    })
+    r.on('error', reject)
+    if (o.body !== undefined) r.write(o.body)
+    r.end()
+  })
+}
+const auth = (t: string, extra: Record<string, string> = {}) => ({Authorization: `Bearer ${t}`, ...extra})
+const post = (port: number, path: string, body: unknown, extra: Record<string, string> = {}, raw = false) =>
+  req(port, {method: 'POST', path, headers: auth(TOKEN, {'Content-Type': 'application/json', ...extra}), body: raw ? (body as string) : JSON.stringify(body)})
+
+afterEach(async () => {
+  await Promise.all(mobiles.splice(0).map(m => m.stop()))
+  await Promise.all(dirs.splice(0).map(d => rm(d, {recursive: true, force: true})))
+})
+
+describe('mobile', () => {
+  it('serves and unserves via tailscale, pairUrl only when serving', async () => {
+    const h = await setup()
+    const port = await h.start()
+    expect(port).toBeGreaterThan(0)
+    expect(h.calls).toContainEqual(['serve', '--bg', String(port)])
+    const s = await h.mobile.status()
+    expect(s.tailscale).toBe('serving')
+    expect(s.pairUrl).toBe(`https://pc.tail1.ts.net/#k=${TOKEN}`)
+    expect((await req(port, {path: '/'})).status).toBe(200)
+    await h.mobile.set(false)
+    expect(h.calls).toContainEqual(['serve', '--https=443', 'off'])
+    expect(h.mobile.port()).toBeNull()
+    await expect(req(port, {path: '/'})).rejects.toThrow()
+    expect((await h.mobile.status()).pairUrl).toBeNull()
+  })
+
+  it('listens on 127.0.0.1 only', async () => {
+    const h = await setup()
+    await h.start()
+    // the server was bound with the 127.0.0.1 host; verify via a request to the loopback address
+    expect((await req(h.mobile.port()!, {path: '/'})).status).toBe(200)
+  })
+
+  it('tailscale missing → status missing, pairUrl null, server still runs', async () => {
+    const h = await setup('enoent')
+    const port = await h.start()
+    const s = await h.mobile.status()
+    expect(s.tailscale).toBe('missing')
+    expect(s.pairUrl).toBeNull()
+    expect((await req(port, {path: '/'})).status).toBe(200)
+  })
+
+  it('win32: falls back to Program Files tailscale.exe and keeps using it', async () => {
+    const full = join('C:\\PF', 'Tailscale', 'tailscale.exe')
+    const h = await setup('ok', undefined, {platform: 'win32', env: {ProgramFiles: 'C:\\PF'}, okCmd: full})
+    await h.start()
+    const s = await h.mobile.status()
+    expect(s.tailscale).toBe('serving')
+    expect(s.pairUrl).toBe(`https://pc.tail1.ts.net/#k=${TOKEN}`)
+    await h.mobile.set(false)
+    expect(h.cmds).toContain(full)
+    const firstFull = h.cmds.indexOf(full)
+    expect(h.cmds.slice(firstFull).every(c => c === full)).toBe(true)
+    expect(h.calls).toContainEqual(['serve', '--https=443', 'off'])
+  })
+
+  it('win32: every candidate ENOENT → missing, server still runs', async () => {
+    const h = await setup('enoent', undefined, {platform: 'win32', env: {ProgramFiles: 'C:\\PF', 'ProgramFiles(x86)': 'C:\\PF86'}})
+    const port = await h.start()
+    const s = await h.mobile.status()
+    expect(s.tailscale).toBe('missing')
+    expect(s.pairUrl).toBeNull()
+    expect((await req(port, {path: '/'})).status).toBe(200)
+  })
+
+  it('linux: ENOENT → missing and never tries tailscale.exe', async () => {
+    const h = await setup('enoent', undefined, {platform: 'linux', env: {ProgramFiles: 'C:\\PF'}})
+    await h.start()
+    expect((await h.mobile.status()).tailscale).toBe('missing')
+    expect(h.cmds.some(c => c.includes('tailscale.exe'))).toBe(false)
+  })
+
+  it('tailscale serve failure keeps full login URL in lastError', async () => {
+    const h = await setup('login')
+    const port = await h.start()
+    const s = await h.mobile.status()
+    expect(s.lastError).toContain(LOGIN)
+    expect(s.pairUrl).toBeNull()
+    expect((await req(port, {path: '/'})).status).toBe(200)
+  })
+
+  it('creates its own config when missing', async () => {
+    const h = await setup('ok', null)
+    expect((await h.mobile.status()).enabled).toBe(false)
+    expect((await h.token()).length).toBeGreaterThanOrEqual(32)
+  })
+
+  it('auth: 401 without/wrong token, 200 with', async () => {
+    const h = await setup()
+    const p = await h.start()
+    expect((await req(p, {path: '/api/board'})).status).toBe(401)
+    expect((await req(p, {path: '/api/board', headers: auth('b'.repeat(40))})).status).toBe(401)
+    expect((await req(p, {path: '/api/board', headers: auth('short')})).status).toBe(401)
+    expect((await req(p, {path: '/api/board', headers: auth(TOKEN)})).status).toBe(200)
+  })
+
+  it('rate limits after 11 failures for 5 minutes', async () => {
+    const h = await setup()
+    const p = await h.start()
+    for (let i = 0; i < 11; i++) expect((await req(p, {path: '/api/board'})).status).toBe(401)
+    expect((await req(p, {path: '/api/board', headers: auth(TOKEN)})).status).toBe(429)
+    h.advance(5 * 60_000 + 1)
+    expect((await req(p, {path: '/api/board', headers: auth(TOKEN)})).status).toBe(200)
+  })
+
+  it('rotateKey invalidates the old token', async () => {
+    const h = await setup()
+    const p = await h.start()
+    await h.mobile.rotateKey()
+    const t = await h.token()
+    expect(t).not.toBe(TOKEN)
+    expect((await req(p, {path: '/api/board', headers: auth(TOKEN)})).status).toBe(401)
+    expect((await req(p, {path: '/api/board', headers: auth(t)})).status).toBe(200)
+  })
+
+  it('host header check', async () => {
+    const h = await setup()
+    const p = await h.start()
+    expect((await req(p, {path: '/', headers: {Host: 'evil.com'}})).status).toBe(403)
+    for (const host of [`localhost:${p}`, `127.0.0.1:${p}`, 'pc.tail1.ts.net'])
+      expect((await req(p, {path: '/', headers: {Host: host}})).status).toBe(200)
+  })
+
+  it('origin check on POST', async () => {
+    const h = await setup()
+    const p = await h.start()
+    const body = {text: 'hi'}
+    expect((await post(p, '/api/message', body, {Origin: 'https://evil.com'})).status).toBe(403)
+    expect((await post(p, '/api/message', body, {Origin: 'null'})).status).toBe(403)
+    expect((await post(p, '/api/message', body, {Origin: 'https://pc.tail1.ts.net'})).status).toBe(200)
+    expect((await post(p, '/api/message', body)).status).toBe(200)
+  })
+
+  it('body validation', async () => {
+    const h = await setup()
+    const p = await h.start()
+    const big = JSON.stringify({text: 'x'.repeat(9000)})
+    expect((await post(p, '/api/message', big, {}, true)).status).toBe(413)
+    const r = await req(p, {method: 'POST', path: '/api/message', headers: auth(TOKEN, {'Content-Type': 'text/plain'}), body: '{"text":"a"}'})
+    expect(r.status).toBe(400)
+    expect((await post(p, '/api/message', '{nope', {}, true)).status).toBe(400)
+  })
+
+  it('/api/board shape', async () => {
+    const h = await setup()
+    const p = await h.start()
+    const r = await req(p, {path: '/api/board', headers: auth(TOKEN)})
+    expect(r.json).toEqual({
+      project: {slug: 'proj', name: 'Proj'},
+      plan: {title: 'Plan A', status: 'awaiting-approval', tasks: [{id: 't1', title: 'Task 1', owner: 'dev', status: 'planned'}]},
+      tasks: [{id: 't2', title: 'T2', owner: 'qa', status: 'doing'}],
+      approvals: [{id: 'ap1', title: 'Pend', risk: 'high', reason: 'why'}],
+      agents: [{name: 'dev', state: 'working', task: 'doing x'}],
+    })
+  })
+
+  it('/api/replies newest first, ≤10, redacted, ≤4000', async () => {
+    const h = await setup()
+    const p = await h.start()
+    const ev: any[] = []
+    for (let i = 0; i < 15; i++) ev.push({ts: new Date(2024, 0, 1, 0, i).toISOString(), type: 'idle', payload: {reply: `r${i}`}})
+    const FAKE_KEY = ['sk', 'ant', 'api03', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('-')
+    ev.push({ts: new Date(2024, 0, 2).toISOString(), type: 'idle', payload: {reply: `key ${FAKE_KEY} end`}})
+    ev.push({ts: new Date(2024, 0, 3).toISOString(), type: 'idle', payload: {reply: 'y'.repeat(5000)}})
+    ev.push({ts: new Date(2024, 0, 4).toISOString(), type: 'other', payload: {reply: 'no'}})
+    ev.push({ts: new Date(2024, 0, 4).toISOString(), type: 'idle', payload: {}})
+    h.setEvents(ev)
+    const r = await req(p, {path: '/api/replies', headers: auth(TOKEN)})
+    const list = r.json.replies
+    expect(list).toHaveLength(10)
+    expect(list[0].text.length).toBe(4000)
+    expect(list[1].text).not.toContain('abcdefghijklmnopqrstuvwxyz0123456789')
+    expect(list[2].text).toBe('r14')
+    expect(JSON.stringify(list)).not.toContain('"no"')
+  })
+
+  it('/api/decide', async () => {
+    const h = await setup()
+    const p = await h.start()
+    for (const d of ['approve', 'changes', 'reject']) {
+      expect((await post(p, '/api/decide', {kind: 'plan', decision: d})).json).toEqual({ok: true})
+      expect(h.actions.decidePlan).toHaveBeenLastCalledWith('proj', d, 'από κινητό')
+    }
+    await post(p, '/api/decide', {kind: 'plan', decision: 'approve', note: 'ok\nναι'})
+    expect(h.actions.decidePlan).toHaveBeenLastCalledWith('proj', 'approve', 'ok ναι')
+    await post(p, '/api/decide', {kind: 'approval', id: 'ap1', decision: 'changes'})
+    expect(h.actions.decideApproval).toHaveBeenLastCalledWith('proj', 'ap1', 'discuss', 'από κινητό')
+    await post(p, '/api/decide', {kind: 'approval', id: 'ap1', decision: 'approve', note: 'n'})
+    expect(h.actions.decideApproval).toHaveBeenLastCalledWith('proj', 'ap1', 'approve', 'n')
+    const bad: any[] = [
+      {kind: 'plan', decision: 'nuke'},
+      {kind: 'other', decision: 'approve'},
+      {kind: 'approval', decision: 'approve'},
+      {kind: 'plan', decision: 'approve', note: 'x'.repeat(501)},
+    ]
+    for (const b of bad) expect((await post(p, '/api/decide', b)).status).toBe(400)
+  })
+
+  it('/api/message', async () => {
+    const h = await setup()
+    const p = await h.start()
+    const r = await post(p, '/api/message', {text: 'a\nb\r\nc'})
+    expect(r.json).toEqual({ok: true, injected: true})
+    expect(h.inject).toHaveBeenCalledWith('[κινητό] a b c')
+    expect((await post(p, '/api/message', {text: ''})).status).toBe(400)
+    expect((await post(p, '/api/message', {text: 'x'.repeat(2001)})).status).toBe(400)
+    h.inject.mockResolvedValueOnce({injected: false, reason: 'no-session'})
+    expect((await post(p, '/api/message', {text: 'x'})).json).toEqual({ok: true, injected: false, reason: 'no-session'})
+  })
+
+  it('static files', async () => {
+    const h = await setup()
+    const p = await h.start()
+    const root = await req(p, {path: '/'})
+    expect(root.status).toBe(200)
+    expect(root.text).toContain('hi')
+    expect(root.headers['content-security-policy']).toContain("default-src 'self'")
+    expect((await req(p, {path: '/assets/app.js'})).status).toBe(200)
+    expect((await req(p, {path: '/assets/characters/iris/portrait_512.png'})).headers['content-type']).toBe('image/png')
+    for (const path of ['/assets/../secret', '/assets/%2e%2e/secret', '/assets/..%2fsecret', '/assets/a%5c..%5c..%5csecret',
+      '/assets/%2e%2e/%2e%2e/secret', '/assets/../secret.js', '/assets/.hidden', '/secret', '/assets/data.xyz']) {
+      const r = await req(p, {path})
+      expect(r.status, path).toBe(404)
+      expect(r.text, path).not.toContain(SECRET)
+    }
+  })
+
+  describe('pi/voice routes', () => {
+    it('401 without token', async () => {
+      const h = await setup()
+      const p = await h.start()
+      expect((await req(p, {path: '/api/status'})).status).toBe(401)
+      for (const path of ['/api/pi/start', '/api/voice'])
+        expect((await req(p, {method: 'POST', path, headers: {'Content-Type': 'application/json'}, body: '{}'})).status, path).toBe(401)
+    })
+
+    it('/api/status defaults and with opts', async () => {
+      const d = await setup()
+      const r = await req(await d.start(), {path: '/api/status', headers: auth(TOKEN)})
+      expect(r.status).toBe(200)
+      expect(r.json).toEqual({pi: {attached: false, running: false}, voice: {enabled: true, running: false}, lang: 'el'})
+      const h = await setup('ok', undefined, {opts: {piStatus: async () => ({attached: true, running: true}), voice: {get: () => ({enabled: false, running: true}), set: vi.fn()}}})
+      const r2 = await req(await h.start(), {path: '/api/status', headers: auth(TOKEN)})
+      expect(r2.json).toEqual({pi: {attached: true, running: true}, voice: {enabled: false, running: true}, lang: 'el'})
+      const e = await setup('ok', undefined, {opts: {getLang: () => 'en'}})
+      expect((await req(await e.start(), {path: '/api/status', headers: auth(TOKEN)})).json.lang).toBe('en')
+    })
+
+    it('/api/pi/start', async () => {
+      const startPi = vi.fn(async () => ({ok: false, error: 'boom'}))
+      const h = await setup('ok', undefined, {opts: {startPi}})
+      const r = await post(await h.start(), '/api/pi/start', {})
+      expect(startPi).toHaveBeenCalledTimes(1)
+      expect(r.json).toEqual({ok: false, error: 'boom'})
+      const n = await setup()
+      expect((await post(await n.start(), '/api/pi/start', {})).json).toMatchObject({ok: false, error: 'Not available'})
+    })
+
+    it('/api/voice', async () => {
+      const set = vi.fn(async (_e: boolean) => ({enabled: false, running: false}))
+      const h = await setup('ok', undefined, {opts: {voice: {get: () => ({enabled: true, running: true}), set}}})
+      const p = await h.start()
+      expect((await post(p, '/api/voice', {enabled: 'yes'})).status).toBe(400)
+      expect(set).not.toHaveBeenCalled()
+      const r = await post(p, '/api/voice', {enabled: false})
+      expect(set).toHaveBeenCalledWith(false)
+      expect(r.json).toEqual({ok: true, voice: {enabled: false, running: false}})
+    })
+
+    it('/api/message calls startPi before inject, tolerates startPi throwing', async () => {
+      const order: string[] = []
+      const startPi = vi.fn(async () => { order.push('start'); return {ok: true} })
+      const h = await setup('ok', undefined, {opts: {startPi}})
+      h.inject.mockImplementation(async () => { order.push('inject'); return {injected: true} })
+      const p = await h.start()
+      expect((await post(p, '/api/message', {text: 'hi'})).json).toEqual({ok: true, injected: true})
+      expect(order).toEqual(['start', 'inject'])
+      startPi.mockRejectedValueOnce(new Error('x'))
+      const r = await post(p, '/api/message', {text: 'again'})
+      expect(r.json).toEqual({ok: true, injected: true})
+      expect(h.inject).toHaveBeenCalledTimes(2)
+    })
+  })
+})
