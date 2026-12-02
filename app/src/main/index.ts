@@ -198,7 +198,7 @@ async function start(){
  async function setVoiceEnabled(on:boolean){voiceEnabled=on;await writeJson(voiceFile,{enabled:on}).catch(()=>{});if(on)voice?.start();else voice?.stop();tray?.setContextMenu(trayMenu());return{enabled:voiceEnabled,running:!!voice?.isRunning()}}
  voiceToggle={get:()=>voiceEnabled,set:setVoiceEnabled}
  const remote=createRemote({getLang:()=>prefs.lang,stateDir,actions:actions as never,openUrl:async()=>{const u=(await mobile?.status())?.pairUrl;return u?u.split('#')[0]:null},currentPlanKey:async p=>{const pl=(await state.getProject(p))?.plan;return pl?.status==='awaiting-approval'?pl.title:null}});app.on('before-quit',()=>remote.stop());void remote.init().catch(()=>{});
- const mobileInst=mobile=createMobile({getLang:()=>prefs.lang,update:{check:async()=>{const r=await checkUpdate();return{current:r.current,available:r.available}},install:()=>installUpdate(),piBusy:()=>piBusy()},stateDir,staticDir:join(here,'../renderer'),state,actions:actions as never,inject:t=>tty.inject(t),
+ const mobileInst=mobile=createMobile({getLang:()=>prefs.lang,update:{check:async()=>{const r=await checkUpdate();return{current:r.current,available:r.available}},install:()=>installUpdate({skipConfirm:true}),piBusy:()=>piBusy()},stateDir,staticDir:join(here,'../renderer'),state,actions:actions as never,inject:t=>tty.inject(t),
   startPi:async()=>{const ok=await ensurePi();return ok?{ok:true}:{ok:false,error:(await tty.status()).attached?L('piNotStarted'):L('noTerminal')}},
   piStatus:async()=>{const s=await tty.status();return{attached:s.attached,running:s.piRunning}},
   voice:{get:()=>({enabled:voiceEnabled,running:!!voice?.isRunning()}),set:on=>setVoiceEnabled(on)}});app.on('before-quit',()=>void mobileInst.stop());void mobileInst.init().catch(()=>{});handler('mobile:get',()=>mobileInst.status());handler('mobile:set',(_e,v)=>{if(typeof v!=='boolean')throw Error('Invalid mobile setting');return mobileInst.set(v)});handler('mobile:rotateKey',()=>mobileInst.rotateKey());
@@ -226,8 +226,8 @@ async function start(){
  void announceUpdate();if(app.isPackaged)setTimeout(()=>void runGitHubSync(),20000);if(app.isPackaged)setInterval(()=>void runGitHubSync(),14400000)
  async function checkUpdate(){if(!app.isPackaged)return{current:app.getVersion(),available:null,ready:false};const{u,cacheU}=await pickBoth();return{current:app.getVersion(),available:u?.version??null,ready:u===cacheU&&!!cacheU}}
  handler('app:checkUpdate',()=>checkUpdate())
- async function installUpdate():Promise<{ok:boolean;error?:string}>{if(!app.isPackaged)return {ok:false,error:'not_installed'};const{u}=await pickBoth();if(!u)return {ok:false,error:'no_update'}
-  if(!await confirmUpdate(u.version))return {ok:false,error:'cancelled'}
+ async function installUpdate(opts?:{skipConfirm?:boolean}):Promise<{ok:boolean;error?:string}>{if(!app.isPackaged)return {ok:false,error:'not_installed'};const{u}=await pickBoth();if(!u)return {ok:false,error:'no_update'}
+  if(!opts?.skipConfirm&&!await confirmUpdate(u.version))return {ok:false,error:'cancelled'}
   // 1) "Κατεβάζω την ενημέρωση" with real progress: copy the update artifact (patch or installer) into the workspace update folder.
   const dir=updateDir();await mkdir(dir,{recursive:true})
   const srcPath=u.patchPath??u.installerPath;if(!srcPath)return {ok:false,error:'no_artifact'}
