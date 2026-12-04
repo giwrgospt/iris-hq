@@ -9,6 +9,8 @@ const hook=HOOK_OVERRIDE??fileURLToPath(new URL('../../hooks/telemetry.mjs',impo
 const defaultState=join(dirname(dirname(hook)),'.satoru')
 const clean=(value:unknown,n=2000)=>typeof value==='string'?value.slice(0,n):undefined
 export default function(pi:ExtensionAPI){
+ const g=globalThis as Record<symbol,unknown>;const K=Symbol.for('iris-hq.extension');if(g[K])return;g[K]=true
+ pi.on('session_shutdown',()=>{g[K]=false})
  let info:{sessionId:string;cwd:string}|undefined, lastAssistantText='';const seen=new Set<string>();
  function send(event:string,data:Record<string,unknown>={},ctx?:ExtensionContext,flush=false){try{
   if(ctx)info={sessionId:ctx.sessionManager.getSessionId(),cwd:ctx.cwd};if(!info)return;
