@@ -23,10 +23,11 @@ import {t,type Key} from './i18n'
 import {showToast} from './toast'
 import {spawn} from 'node:child_process'
 import {writeJson} from '../../../hooks/state-lib.mjs'
-import {AGENTS,INSTALL_COMMANDS,cleanPrefsPatch,LANGS,type Decision,type Lang,type LogQuery,type Prefs,type VoiceEvent} from '../contracts'
+import {AGENTS,INSTALL_COMMANDS,cleanPrefsPatch,DEFAULT_TUNE,LANGS,type Decision,type Lang,type LogQuery,type Prefs,type VoiceEvent} from '../contracts'
 import * as crashlog from './crashlog'
 import {createRemote} from './remote'
 import {createMobile} from './mobile'
+import {createSchedule,failuresFromEvents} from './schedule'
 import {backupOnce,backupDir as getBackupDir} from './backup'
 
 const here=dirname(fileURLToPath(import.meta.url)),repo=resolve(here,'../../..'),workRoot=dirname(repo)
@@ -47,7 +48,7 @@ app.setName(card.appName)
 // showed the Electron icon; the packaged id matches the installer shortcut (appId in scripts/package.mjs).
 if(process.platform==='win32')app.setAppUserModelId(app.isPackaged?'local.iris.hq':'local.iris.hq.dev')
 // Discord-style: closing the window hides it; the app keeps running (tray icon) until "Έξοδος".
-let quitting=false,tray:Tray|null=null,updateVersion:string|null=null,prefs:Prefs={lang:'el',agent:null,onboarded:false}
+let quitting=false,tray:Tray|null=null,updateVersion:string|null=null,prefs:Prefs={lang:'el',agent:null,onboarded:false,tune:DEFAULT_TUNE}
 const L=(k:Key,v?:Record<string,string|number>)=>t(prefs.lang,k,v)
 app.on('before-quit',()=>{quitting=true})
 function showMain(){if(!main)return;if(main.isMinimized())main.restore();main.show();main.focus()}
@@ -202,6 +203,7 @@ async function start(){
   startPi:async()=>{const ok=await ensurePi();return ok?{ok:true}:{ok:false,error:(await tty.status()).attached?L('piNotStarted'):L('noTerminal')}},
   piStatus:async()=>{const s=await tty.status();return{attached:s.attached,running:s.piRunning}},
   voice:{get:()=>({enabled:voiceEnabled,running:!!voice?.isRunning()}),set:on=>setVoiceEnabled(on)}});app.on('before-quit',()=>void mobileInst.stop());void mobileInst.init().catch(()=>{});handler('mobile:get',()=>mobileInst.status());handler('mobile:set',(_e,v)=>{if(typeof v!=='boolean')throw Error('Invalid mobile setting');return mobileInst.set(v)});handler('mobile:rotateKey',()=>mobileInst.rotateKey());
+ const schedule=createSchedule({stateDir,getPrefs:()=>prefs,piBusy,piRunning:async()=>(await tty.status()).piRunning,inject:t=>tty.inject(t),recentFailures:async()=>failuresFromEvents(await state.getRecentEvents(500),card.team.filter(m=>m.role!=='lead').map(m=>m.name))});schedule.start();app.on('before-quit',()=>schedule.stop())
  const notified=new Set<string>()
  async function notifyNeeds(){const {activeProject}=await state.get();if(!activeProject)return;const board=await state.getProject(activeProject);if(!board)return;const total=Number(board.plan?.status==='awaiting-approval')+board.approvals.filter(a=>a.status==='pending').length+board.tasks.filter(t=>t.status==='blocked'||(t.status==='in-progress'&&Date.now()-Date.parse(t.since??'')>1200000)).length;const old=counts.get(activeProject)??0;counts.set(activeProject,total);if(total>old){{const items:{kind:'plan'|'approval';id:string;title:string}[]=[];if(board.plan?.status==='awaiting-approval')items.push({kind:'plan',id:'plan',title:board.plan.title});for(const a of board.approvals)if(a.status==='pending')items.push({kind:'approval',id:a.id,title:a.title});for(const it of items){const key=`${activeProject}:${it.kind}:${it.id}:${it.title}`;if(notified.has(key))continue;notified.add(key);void remote.notify({...it,project:activeProject}).catch(()=>{});}}announce(total===1?'Ένα θέμα χρειάζεται την έγκρισή σου.':`${total} θέματα χρειάζονται την έγκρισή σου.`);if(main&&(!main.isFocused()||main.isMinimized())){const projects=(await state.get()).projects,projectName=projects.find(p=>p.slug===activeProject)?.name??card.appName;const bodyText=total===1?L('needsOne'):L('needsMany',{n:total});showToast({title:L('needsTitle'),project:projectName,line:bodyText,onClick:()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()}})}}}
  async function noteIdle(){const latest=(await state.getRecentEvents(1))[0];if(!latest||latest.type!=='idle'||latest.ts===lastNotice)return;lastNotice=latest.ts

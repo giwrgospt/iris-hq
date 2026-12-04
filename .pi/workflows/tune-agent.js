@@ -7,7 +7,8 @@ if (typeof args === 'string') {
   try { a = JSON.parse(args) } catch (e) { return { error: 'args must be a JSON object' } }
 }
 if (!a || typeof a !== 'object') return { error: 'args must be a JSON object' }
-if (typeof a.agent !== 'string' || !AGENTS.includes(a.agent)) return { error: 'args.agent required, one of: ' + AGENTS.join(', ') }
+// Public members are listed; local-only members (not named here) are accepted if the name is a plain .pi/agents/<name>.md id.
+if (typeof a.agent !== 'string' || !(AGENTS.includes(a.agent) || /^[a-z][a-z0-9-]{1,30}$/.test(a.agent))) return { error: 'args.agent required, e.g. one of: ' + AGENTS.join(', ') }
 if (typeof a.task !== 'string' || !a.task.trim()) return { error: 'args.task required (non-empty string)' }
 const k = Math.min(3, Math.max(1, Math.floor(Number(a.k)) || 1))
 const gate = typeof a.gate === 'string' && a.gate.trim() ? a.gate : 'cd app && npm ci --no-audit --no-fund --prefer-offline && npm test && npm run typecheck'

@@ -4,16 +4,24 @@ export type AppInfo = {version:string;license:string;logDir:string;backupDir:str
 export const LIVE_PROJECT='live-session'
 export type Lang='el'|'en'
 export type AgentChoice='pi'|'claude-code'|'hermes'|'other'
-export type Prefs={lang:Lang;agent:AgentChoice|null;onboarded:boolean}
+export type TuneMode='weekly'|'on-error'|'manual'
+// tune: weekly = tune-agent for all members; on-error = only after a member fails (max once/7 days each); manual = on command. day 0=Sunday..6 (JS getDay), hour 0..23.
+export type Prefs={lang:Lang;agent:AgentChoice|null;onboarded:boolean;tune:{mode:TuneMode;day:number;hour:number}}
+export type PrefsPatch=Partial<Omit<Prefs,'tune'>>&{tune?:Partial<Prefs['tune']>}
+export const TUNE_MODES:readonly TuneMode[]=['weekly','on-error','manual']
+export const DEFAULT_TUNE:Prefs['tune']={mode:'weekly',day:1,hour:10}
 export const LANGS:readonly Lang[]=['el','en']
 export const AGENTS:readonly AgentChoice[]=['pi','claude-code','hermes','other']
 // Official install command per agent; the main process picks from this map, the renderer only sends the choice.
 export const INSTALL_COMMANDS:Readonly<Record<AgentChoice,string|null>>={pi:'npm install -g @earendil-works/pi-coding-agent','claude-code':'npm install -g @anthropic-ai/claude-code',hermes:'iex (irm https://hermes-agent.nousresearch.com/install.ps1)',other:null}
-export function cleanPrefsPatch(v:unknown):Partial<Prefs>{
- const o=(v&&typeof v==='object'?v:{}) as Record<string,unknown>,r:Partial<Prefs>={}
+export function cleanPrefsPatch(v:unknown):PrefsPatch{
+ const o=(v&&typeof v==='object'?v:{}) as Record<string,unknown>,r:PrefsPatch={}
  if(LANGS.includes(o.lang as Lang))r.lang=o.lang as Lang
  if(o.agent===null||AGENTS.includes(o.agent as AgentChoice))r.agent=o.agent as AgentChoice|null
  if(typeof o.onboarded==='boolean')r.onboarded=o.onboarded
+ const obj=(x:unknown)=>x&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:null,int=(x:unknown,a:number,b:number)=>typeof x==='number'&&Number.isInteger(x)&&x>=a&&x<=b
+ const t=obj(o.tune)
+ if(t){const c:Partial<Prefs['tune']>={};if(TUNE_MODES.includes(t.mode as TuneMode))c.mode=t.mode as TuneMode;if(int(t.day,0,6))c.day=t.day as number;if(int(t.hour,0,23))c.hour=t.hour as number;r.tune=c}
  return r
 }
 export type RemoteStatus = { enabled: boolean; server: string; notifyTopic: string; subscribeUrl: string; connected: boolean; lastError: string | null }

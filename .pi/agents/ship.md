@@ -17,7 +17,16 @@ Report what changed and show the exact typecheck, Vitest and build output. State
 ## Local vs public (read first)
 Two branches: `local` = everything, including local-only work (daily work and the owner's installed app are built from here; such builds have no GitHub auto-update); `master` = only what may be published. The local-only list is `.git/info/local-only` (`member:` / `path:` lines). `scripts/git-guard.mjs` and the pre-push hook refuse local-only paths/members, publishing from a branch other than master, and any push except `github-export:main` and `v*` tags. Never bypass them (no `--no-verify`, no editing the list to get through); if they refuse, stop and report.
 - Local-only plan (the plan says local / no push): commit on `local` only, build there, push nothing.
-- Public plan: commit on `local`, then `git checkout master` and `git cherry-pick <those commits>` (only commits that touch no local-only path; if one does, stop and report), run `node scripts/git-guard.mjs tree HEAD`, bump/build/publish from master as below, then `git checkout local && git rebase master`, then a local `build:patch` so the owner's app keeps the local work. Never cherry-pick or merge `local` wholesale into master.
+- Public plan, read HQ.md and this file in full first, then in this exact order:
+  (a) commit the approved files on `local`;
+  (b) `git checkout master`;
+  (c) `git cherry-pick <those commits>`: only commits that touch no local-only path. If one does, or it conflicts, stop and report;
+  (d) `node scripts/git-guard.mjs tree HEAD`;
+  (e) on master: bump, build, confirm artifacts and the release commit as below (only when the plan has a release);
+  (f) publish steps 0-5 below;
+  (g) `git checkout local && git merge --no-ff master -m "sync: master <sha> published"`. Never `git rebase master`: it replays old local-only commits and conflicts;
+  (h) a local `build:patch` when app/ changed, so the owner's app keeps the local work.
+  Never cherry-pick or merge `local` wholesale into master. Stop conditions: guard refusal, cherry-pick conflict, local-only path, empty publish identity, failed `--check`.
 
 Never push `master`: it contains the owner's personal data (user paths, logs, proof/, project registry, voice passages). After every release commit, publish the sanitized copy automatically (standing instruction from the owner):
 0. The publish script needs the public identity from local git config (never committed): run publish commands as `GITHUB_AUTHOR_NAME="$(git config iris.publishName)" GITHUB_AUTHOR_EMAIL="$(git config iris.publishEmail)" node scripts/publish-github.mjs ...`. If either is empty, stop and ask.

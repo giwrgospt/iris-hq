@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useState} from 'react'
-import type {Lang,Prefs} from '../../contracts'
+import {DEFAULT_TUNE} from '../../contracts'
+import type {Lang,Prefs,PrefsPatch} from '../../contracts'
 
 export type {Lang}
 type Dict=Record<string,string>
@@ -62,6 +63,9 @@ const el:Dict={
  'pk.seatInRoom':'Τοποθέτησε θέση μέσα σε δωμάτιο.','pk.nodeId':'Διάλεξε μοναδικό id κόμβου (π.χ. j_top).',
  // onboarding
  'ob.title':'Καλώς ήρθες στο Iris HQ','ob.langQ':'Επίλεξε γλώσσα','ob.langHint':'Μπορείς να την αλλάξεις αργότερα από τις πληροφορίες της εφαρμογής.','ob.next':'Επόμενο','ob.back':'Πίσω',
+ 'tune.title':'Βελτίωση ομάδας','tune.weekly':'Κάθε εβδομάδα για όλους','tune.onError':'Ανά λάθος','tune.manual':'Μόνο με εντολή','tune.day':'Ημέρα','tune.hour':'Ώρα','tune.help':'Δοκιμάζει παραλλαγές οδηγιών για κάθε μέλος· οι αλλαγές περνούν μόνο με έγκρισή σου (ntfy).','tune.helpErr':'Μόνο για μέλος που απέτυχε, το πολύ μία φορά την εβδομάδα.',
+ 'tune.d1':'Δευτέρα','tune.d2':'Τρίτη','tune.d3':'Τετάρτη','tune.d4':'Πέμπτη','tune.d5':'Παρασκευή','tune.d6':'Σάββατο','tune.d0':'Κυριακή',
+
  'ob.agentQ':'Ποιον βοηθό προγραμματισμού (coding agent) χρησιμοποιείς;','ob.agent.pi':'Pi','ob.agent.claude-code':'Claude Code','ob.agent.hermes':'Hermes','ob.agent.other':'Άλλον',
  'ob.exTitle':'Το Iris HQ δουλεύει με το Pi','ob.exBody':'Το Iris HQ δουλεύει με το Pi, τον coding agent για το τερματικό. Το Pi τρέχει και με Claude και άλλα μοντέλα, οπότε κρατάς το μοντέλο που ήδη χρησιμοποιείς.',
  'ob.exLink':'Μάθε περισσότερα στο pi.dev','ob.exInstall':'Εγκατάσταση:','ob.copy':'Αντιγραφή','ob.copied':'Αντιγράφηκε','ob.continue':'Συνέχεια','ob.finish':'Ολοκλήρωση','ob.stepOf':'Βήμα {n} από {m}','ob.install':'Εγκατάσταση στο τερματικό','ob.installPi':'Εγκατάσταση Pi στο τερματικό','ob.installOk':'Η εγκατάσταση τρέχει στο τερματικό','ob.exOther':'Το Office και η τηλεμετρία του Iris HQ δουλεύουν με το Pi· η εγκατάσταση του {name} δεν κάνει το Office να το παρακολουθεί.','ob.exPiCmd':'Για το Pi:','agent.title':'Coding agent','agent.none':'Δεν έχει επιλεγεί','agent.current':'Τρέχων:','agent.note':'Το Office του Iris HQ δουλεύει με το Pi.','ob.langGroup':'Γλώσσα','ob.agentGroup':'Coding agent',
@@ -113,6 +117,9 @@ const en:Dict={
  'v.dictation':'Dictation','v.dictationVal':'Fast · Parakeet Greek (~0.6 s)','v.asrHint':'Greek and English together: terms like terminal, model, commit are written in English. Add your own in iris-voice/english_terms.json.','v.cancel':'Cancel','v.apply':'Apply',
  'pk.seatInRoom':'Place a seat inside a room.','pk.nodeId':'Choose a unique node id (e.g. j_top).',
  'ob.title':'Welcome to Iris HQ','ob.langQ':'Choose your language','ob.langHint':'You can change it later in the app\'s About dialog.','ob.next':'Next','ob.back':'Back',
+ 'tune.title':'Team tuning','tune.weekly':'Weekly for everyone','tune.onError':'On error','tune.manual':'Only on command','tune.day':'Day','tune.hour':'Hour','tune.help':'Tries instruction variants for each member; changes go through only with your approval (ntfy).','tune.helpErr':'Only for a member that failed, at most once a week.',
+ 'tune.d1':'Monday','tune.d2':'Tuesday','tune.d3':'Wednesday','tune.d4':'Thursday','tune.d5':'Friday','tune.d6':'Saturday','tune.d0':'Sunday',
+
  'ob.agentQ':'Which coding agent do you use?','ob.agent.pi':'Pi','ob.agent.claude-code':'Claude Code','ob.agent.hermes':'Hermes','ob.agent.other':'Other',
  'ob.exTitle':'Iris HQ works with Pi','ob.exBody':'Iris HQ works with Pi, the terminal coding agent. Pi can run with Claude and other models, so you keep the model you already use.',
  'ob.exLink':'Learn more at pi.dev','ob.exInstall':'Install:','ob.copy':'Copy','ob.copied':'Copied','ob.continue':'Continue','ob.finish':'Finish','ob.stepOf':'Step {n} of {m}','ob.install':'Install in terminal','ob.installPi':'Install Pi in terminal','ob.installOk':'Installing in the terminal','ob.exOther':'Iris HQ’s Office and telemetry work with Pi; installing {name} does not make the Office track it.','ob.exPiCmd':'For Pi:','agent.title':'Coding agent','agent.none':'Not chosen','agent.current':'Current:','agent.note':'Iris HQ’s Office works with Pi.','ob.langGroup':'Language','ob.agentGroup':'Coding agent',
@@ -125,7 +132,7 @@ export function t(lang:Lang,key:string,vars?:Record<string,string|number>):strin
  return s
 }
 
-const fallback:Prefs={lang:'el',agent:null,onboarded:true}
+const fallback:Prefs={lang:'el',agent:null,onboarded:true,tune:DEFAULT_TUNE}
 // Shared across hook users so a language switch updates every mounted component at once.
 let current:Prefs|null=null
 const listeners=new Set<(p:Prefs)=>void>()
@@ -145,9 +152,9 @@ export function useLang(){
  useEffect(()=>{listeners.add(setLocal);ensure();if(current)setLocal(current);return()=>{listeners.delete(setLocal)}},[])
  const lang:Lang=prefs?.lang??fallback.lang
  const tr=useCallback((key:string,vars?:Record<string,string|number>)=>t(lang,key,vars),[lang])
- const setPrefs=useCallback(async(patch:Partial<Prefs>)=>{
-  const api=(globalThis as {window?:{api?:{prefs?:{set?:(p:Partial<Prefs>)=>Promise<Prefs>}}}}).window?.api?.prefs
-  if(!api?.set){publish({...(current??fallback),...patch});return}
+ const setPrefs=useCallback(async(patch:PrefsPatch)=>{
+  const api=(globalThis as {window?:{api?:{prefs?:{set?:(p:PrefsPatch)=>Promise<Prefs>}}}}).window?.api?.prefs
+  if(!api?.set){{const b=current??fallback;publish({...b,...patch,tune:{...b.tune,...patch.tune}} as Prefs)};return}
   const next=await api.set(patch);publish(next)
  },[])
  return {lang,t:tr,prefs,setPrefs}

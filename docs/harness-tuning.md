@@ -48,10 +48,12 @@
     agent: 'lumi',           // ποιος agent
     task: '...',             // τι να κάνει
     k: 1,                    // πόσες παραλλαγές (default: 1, max: 3)
-    gate: '...'              // προαιρετικό: custom gate command
+    gate: 'node scripts/tune-gate.mjs'  // προαιρετικό: code members default, docs members use custom check
   }
 }
 ```
+
+Για code members, το default gate είναι `node scripts/tune-gate.mjs` (τρέχει npm test + typecheck). Για doc members, χρησιμοποιήστε ένα custom gate που ελέγχει ότι το αρχείο output υπάρχει.
 
 ## Πότε το χρησιμοποιούμε
 
@@ -83,3 +85,45 @@
 - Διάγνωμα του κριτή (νικήτρια παραλλαγή, προτεινόμενη αλλαγή, μαθήματα, εμπιστοσύνη)
 
 Διάβασε την αναφορά για να αποφασίσεις αν θα αποδεχθείς την αλλαγή.
+
+## Ρύθμιση (Ρυθμίσεις → «Βελτίωση ομάδας»)
+
+Τρεις λειτουργίες:
+
+- **«Κάθε εβδομάδα για όλους»** (προεπιλογή): Εκτελείται κάθε Δευτέρα στις 10:00. Η ημέρα και η ώρα είναι επιλέξιμες.
+- **«Ανά λάθος»**: Όταν μια εργασία ενός member αποτύχει, τρέχει μια ρουτίνα μόνο για εκείνον τον member, το πολύ μία φορά ανά 7 ημέρες ανά member.
+- **«Μόνο με εντολή»**: Χειροκίνητη ενεργοποίηση όταν χρειάζεται.
+
+Η εφαρμογή στέλνει τη ρουτίνα στον ενσωματωμένο Pi μόνο όταν ο Pi είναι αδρανής. Αν η εφαρμογή ήταν κλειστή την προγραμματισμένη ώρα, η ρουτίνα εκτελείται μία φορά την επόμενη ευκαιρία. Οι τελευταίες εκτελέσεις αποθηκεύονται σε `$SATORU_DIR/schedule.json`.
+
+Το prompt που εγχείει η εφαρμογή στον Pi είναι:
+```
+Weekly team tune (Iris HQ schedule): follow docs/harness-tuning.md «Εβδομαδιαία ρουτίνα» for all team members.
+```
+
+Όταν υπάρχει σφάλμα:
+```
+Team tune after a failure (Iris HQ schedule): follow docs/harness-tuning.md «Εβδομαδιαία ρουτίνα» for <member> only.
+```
+
+## Εβδομαδιαία ρουτίνα (για τον lead)
+
+1. **Επιλογή εργασίας**: Για κάθε member (ή μόνο για τον member που ονοματίστηκε), επιλέξτε μια μικρή, ρεαλιστική εργασία για τον ρόλο του σε committed κώδικα. Παραδείγματα: test για μια καθαρή helper / accessibility fix / JSDoc contract / test-plan doc / spec doc / release dry-run doc / user note. Εργασίες που παράγουν αρχεία γράφονται στο `proof/harness-trial/`.
+
+2. **Εκτέλεση**: Τρέξτε SubagentWorkflow με όνομα `tune-agent` και όρισμα `{agent, task, k:1, gate}`.
+   - Για code members: `gate: 'node scripts/tune-gate.mjs'`
+   - Για doc members: `gate` είναι ένα custom script/command που ελέγχει ότι το αρχείο output υπάρχει — αποφύγετε τα inline quotes γιατί σπάνε στο shell.
+
+3. **Σειριακή εκτέλεση**: Τρέξτε τα members ΈΝΑ ΑΝΑ ΈΝΑ. Παράλληλες εκτελέσεις δημιουργούν προβλήματα με `git worktree add`.
+
+4. **Καθαρισμός**: Διαγράψτε τους προσωρινούς κλάδους `pi-agent-*` αφού τελειώσουν.
+
+5. **Αναφορά**: Γράψτε μία αναφορά `proof/harness/YYYY-MM-DD-team.md` με έναν πίνακα: member, winner, confidence, τι έδειξε η δοκιμή, applied?.
+
+6. **Έγκριση και εφαρμογή**: Για κάθε member του οποίου η παραλλαγή κέρδισε, εκπέμψτε ΜΙΑ αυτόνομη γραμμή:
+   ```
+   🔔 approval: Οδηγίες <member>: <one-line summary> | risk:low | <proposed change on one line>
+   ```
+   Ο χρήστης λαμβάνει ntfy notification. Εφαρμόστε την αλλαγή στο `.pi/agents/<member>.md` (γενικευμένη, όχι δεμένη με το trial task) **μόνο αν** φτάσει η έγκριση. Αν απορριφθεί, μην κάνετε τίποτα. Προσθέστε τα αποδεκτά μαθήματα στο `.pi/harness-lessons.md`.
+
+7. **Χωρίς αυτόματα commits**: Ποτέ μην κάνετε commit αυτόματα από αυτή τη ρουτίνα, εκτός μέσω ενός κανονικού εγκεκριμένου plan.
