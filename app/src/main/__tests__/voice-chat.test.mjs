@@ -83,7 +83,31 @@ describe('telemetry idle reply', () => {
       const e = JSON.parse((await readFile(join(dir, 'events', file), 'utf8')).trim())
       expect(e.payload.reply.startsWith('Καλά είμαι!')).toBe(true)
       expect(e.payload.reply).not.toContain('sk-abcdefghijklmnop')
-      expect(e.payload.reply.length).toBeLessThanOrEqual(1200)
+      expect(e.payload.reply.length).toBeLessThanOrEqual(4001)
     } finally { await rm(dir, { recursive: true, force: true }) }
+  })
+  const idleReply = async (text) => {
+    const dir = await mkdtemp(join(tmpdir(), 'voice-chat-'))
+    try {
+      const card = { team: [{ name: 'nova', worksIn: 'command' }], rooms: { command: 'C' } }
+      await receive('idle', { ts: new Date().toISOString(), sessionId: 's', cwd: 'C:/x', lastAssistantText: text }, { overrideDir: dir, cardOverride: card })
+      const [file] = await readdir(join(dir, 'events'))
+      return JSON.parse((await readFile(join(dir, 'events', file), 'utf8')).trim()).payload.reply
+    } finally { await rm(dir, { recursive: true, force: true }) }
+  }
+  it('stores a 3000-char reply whole', async () => {
+    const r = await idleReply('y'.repeat(3000))
+    expect(r.length).toBe(3000)
+    expect(r).not.toContain('…')
+  })
+  it('caps a 5000-char reply at 4000 chars plus ellipsis', async () => {
+    const r = await idleReply('y'.repeat(5000))
+    expect(r).toBe('y'.repeat(4000) + '…')
+    expect(r.length).toBe(4001)
+  })
+  it('redacts a secret deep (~3500) in a long reply', async () => {
+    const r = await idleReply('y'.repeat(3500) + ' sk-abcdefghijklmnop ' + 'y'.repeat(1500))
+    expect(r).not.toContain('sk-abcdefghijklmnop')
+    expect(r.length).toBeLessThanOrEqual(4001)
   })
 })
