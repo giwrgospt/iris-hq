@@ -61,6 +61,8 @@ export async function receive(kind,input,{overrideDir,cardOverride}={}){
      const say=short(p.finalMessage,2000).slice(-120);const newest=next.at(-1);const active=kind==='spawn'||!!newest;
      return {agents:{...old.agents,[agent]:{...cur,state:active?'working':'completed',task:active?short(newest?.description??why,210):'',say:active?'':say,since:ts,heartbeat:ts}}}
     },{agents:{}});
+    // Board: a member's spawn starts their first planned task (tagged with runId); the matching done completes it. Never creates tasks.json.
+    try{if(teams.has(agent))await lockedUpdateJson(join(base,'tasks.json'),old=>{if(!Array.isArray(old))return;const own=t=>t.owner===agent&&t.status==='in-progress',i=kind==='spawn'?old.findIndex(t=>t.owner===agent&&t.status==='planned'):(r=>r>=0?r:old.findIndex(own))(runId?old.findIndex(t=>own(t)&&t.runId===runId):-1);if(i<0)return;return old.map((t,j)=>j!==i?t:kind==='spawn'?{...t,status:'in-progress',since:ts,...(runId?{runId}:{})}:{...t,status:'done',since:ts})},[])}catch{}
    }
    if(kind==='idle'||kind==='session_start'){
     const parsed=kind==='idle'?directives(p.lastAssistantText):[];let items=await readJson(approvals,[]);if(!Array.isArray(items))items=items.approvals??[];const plan=await readJson(join(base,'plan.json'),null);

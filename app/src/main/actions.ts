@@ -2,7 +2,7 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {mkdir, realpath, stat, writeFile} from 'node:fs/promises'
 import {basename, isAbsolute, join, normalize, relative, resolve} from 'node:path'
-import type {Approval, Decision, Plan, Project} from '../contracts'
+import type {Approval, Decision, Plan, Project, Task} from '../contracts'
 import card from '../renderer/src/card.generated.json'
 import {lockedUpdateJson, type State} from './state'
 import type {Terminals} from './terminal'
@@ -82,8 +82,9 @@ export function createActions(state:State, tty:Terminals, workRoot:string){
   if((await state.registry()).some(p=>p.slug===slug))return {ok:false,error:'already_exists'};const path=resolve(baseDir,slug);try{await mkdir(path)}catch(e){if((e as NodeJS.ErrnoException).code==='EEXIST')return {ok:false,error:'already_exists'};throw e}
   await git(path,['init']);await writeFile(join(path,'README.md'),`# ${oneLine(name)}\n`,{flag:'wx'});return register({slug,name:oneLine(name),path})}
  const decidePlan=async(slug:string,decision:Decision,note:string)=>{if(!['approve','changes','reject'].includes(decision))return {ok:false,error:'invalid_decision'};if(!(await state.registry()).some(x=>x.slug===slug))return {ok:false,error:'unknown_project'};
-  let title='',error='no_pending_plan',conflicts:string[]=[]
-  await lockedUpdateJson<Plan|null>(state.projectFile(slug,'plan'),p=>{if(!validPlan(p)||p.status!=='awaiting-approval')return;conflicts=conflictsFor(p);if(decision==='approve'&&conflicts.length){error='conflict';return}title=p.title;const status=decision==='approve'?'approved':decision==='changes'?'changes-requested':'rejected';return {...p,status,note:oneLine(note),decidedAt:new Date().toISOString()}},null)
+  let title='',error='no_pending_plan',conflicts:string[]=[],board:Task[]|null=null
+  await lockedUpdateJson<Plan|null>(state.projectFile(slug,'plan'),p=>{if(!validPlan(p)||p.status!=='awaiting-approval')return;conflicts=conflictsFor(p);if(decision==='approve'&&conflicts.length){error='conflict';return}title=p.title;const status=decision==='approve'?'approved':decision==='changes'?'changes-requested':'rejected';const decidedAt=new Date().toISOString();if(decision==='approve')board=p.tasks.map(t=>({id:t.id,title:t.title,owner:t.owner,files:t.files,status:'planned' as const,since:decidedAt}));return {...p,status,note:oneLine(note),decidedAt}},null)
+  if(board)await lockedUpdateJson<Task[]>(state.projectFile(slug,'tasks'),()=>board??undefined,[])
   return title?{ok:true,...await tty.inject(oneLine(`Plan ${decision==='approve'?'approved':decision==='changes'?'needs changes':'rejected'} in ${card.appName}: ${title}. ${decision==='approve'?'Proceed.':note}`))}:{ok:false,error,conflicts}}
  const decideApproval=async(slug:string,id:string,decision:Decision,note:string)=>{if(!['approve','reject','discuss'].includes(decision))return {ok:false,error:'invalid_decision'};if(!(await state.registry()).some(x=>x.slug===slug))return {ok:false,error:'unknown_project'};
   let title='';await lockedUpdateJson<Approval[]|{approvals:Approval[]}>(state.projectFile(slug,'approvals'),old=>{const rows=Array.isArray(old)?old:old.approvals;const item=rows.find(x=>x.id===id&&x.status==='pending');if(!item)return;title=item.title;const status:Approval['status']=decision==='approve'?'approved':decision==='reject'?'rejected':'discussed';const changed=rows.map(x=>x===item?{...x,status,note:oneLine(note),decidedAt:new Date().toISOString()}:x);return Array.isArray(old)?changed:{approvals:changed}},[])
