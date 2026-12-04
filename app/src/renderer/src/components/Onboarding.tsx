@@ -26,13 +26,13 @@ export default function Onboarding(){
  const pickLang=(l:Lang)=>{setLang(l);void setPrefs({lang:l})}
  const stepNo=step==='lang'?1:2
  const submitAgent=()=>{if(agent==='pi')void finish('pi');else setStep('explain')}
- const radios=(name:string,items:{id:string;label:string}[],value:string,set:(id:string)=>void)=><div role="radiogroup" aria-label={name} style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}>{items.map((it,i)=><button key={it.id} ref={i===0?first:undefined} type="button" role="radio" aria-checked={value===it.id} className={value===it.id?'primary':''} onClick={()=>set(it.id)}>{it.label}</button>)}</div>
+ const radios=(name:string,items:{id:string;label:string}[],value:string,set:(id:string)=>void)=><div role="radiogroup" aria-label={name} style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}>{items.map(it=><button key={it.id} ref={value===it.id?first:undefined} type="button" role="radio" aria-checked={value===it.id} className={value===it.id?'primary':''} onClick={()=>set(it.id)}>{it.label}</button>)}</div>
  return <div className="backdrop" style={{zIndex:1000}}><section className="dialog" role="dialog" aria-modal="true" aria-labelledby="ob-title" style={{'--accent':card.uiAccent,maxWidth:520} as React.CSSProperties}>
   <p className="kicker">{tr('ob.stepOf',{n:stepNo,m:2})}</p>
   <h2 id="ob-title">{tr('ob.title')}</h2>
   {step==='lang'&&<>
    <p>{tr('ob.langQ')}</p>
-   <div role="radiogroup" aria-label={tr('ob.langGroup')} style={{display:'flex',gap:8,margin:'12px 0'}}>{(['el','en'] as Lang[]).map((l,i)=><button key={l} ref={i===0?first:undefined} type="button" role="radio" aria-checked={lang===l} className={lang===l?'primary':''} onClick={()=>pickLang(l)}>{l==='el'?'Ελληνικά':'English'}</button>)}</div>
+   <div role="radiogroup" aria-label={tr('ob.langGroup')} style={{display:'flex',gap:8,margin:'12px 0'}}>{(['el','en'] as Lang[]).map(l=><button key={l} ref={lang===l?first:undefined} type="button" role="radio" aria-checked={lang===l} className={lang===l?'primary':''} onClick={()=>pickLang(l)}>{l==='el'?'Ελληνικά':'English'}</button>)}</div>
    <p className="muted" style={{fontSize:12}}>{tr('ob.langHint')}</p>
    <div className="actions"><button className="primary" onClick={()=>setStep('agent')}>{tr('ob.next')}</button></div>
   </>}
