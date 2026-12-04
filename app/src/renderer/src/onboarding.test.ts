@@ -35,6 +35,12 @@ describe('onboarding regressions', () => {
       expect(d['ob.exBody'].startsWith(d['ob.exTitle'])).toBe(false)
       expect(d['ob.exBody']).not.toContain(d['ob.exTitle'])
     })
+
+    it(`${lang}: ob.exOther keeps {name} and does not restate the title's claim`, () => {
+      const d = dictionaries[lang] as Record<string, string>
+      expect(d['ob.exOther']).toContain('{name}')
+      expect(d['ob.exOther']).not.toContain(lang === 'en' ? 'with Pi' : 'με το Pi')
+    })
   }
 
   it('initial focus ref is on the checked radio, not index 0 (source-level; no DOM available)', () => {
