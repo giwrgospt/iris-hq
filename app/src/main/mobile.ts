@@ -2,7 +2,7 @@ import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto'
 import {createServer,type IncomingMessage,type Server,type ServerResponse} from 'node:http'
 import {execFile} from 'node:child_process'
 import {dirname,join,resolve,sep,extname} from 'node:path'
-import {mkdir,readFile,rename,unlink,writeFile} from 'node:fs/promises'
+import {mkdir,readdir,readFile,rename,unlink,writeFile} from 'node:fs/promises'
 import {redact} from '../../../hooks/state-lib.mjs'
 import {oneLine} from './actions'
 import {t as L} from './i18n'
@@ -43,10 +43,10 @@ export function createMobile(opts:MobileOpts){
   const m=/^Bearer (.+)$/.exec(String(req.headers.authorization??''));if(!m)return false
   const a=Buffer.from(m[1]),b=Buffer.from(token);return a.length===b.length&&timingSafeEqual(a,b)
  }
- async function body(req:IncomingMessage):Promise<Record<string,unknown>>{
+ async function body(req:IncomingMessage,max=8192):Promise<Record<string,unknown>>{
   if(!/^application\/json\b/i.test(String(req.headers['content-type']??'')))throw new HttpErr(400)
   const chunks:Buffer[]=[];let n=0
-  for await(const c of req){n+=(c as Buffer).length;if(n>8192)throw new HttpErr(413);chunks.push(c as Buffer)}
+  for await(const c of req){n+=(c as Buffer).length;if(n>max)throw new HttpErr(413);chunks.push(c as Buffer)}
   try{const v=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!v||typeof v!=='object'||Array.isArray(v))throw 0;return v as Record<string,unknown>}catch{throw new HttpErr(400)}
  }
  async function active(){const {activeProject}=await opts.state.get();return activeProject}
@@ -100,6 +100,21 @@ export function createMobile(opts:MobileOpts){
    const b=await body(req);if(typeof b.text!=='string'||!b.text.trim()||b.text.length>2000)return send(res,400,{ok:false,error:'Invalid text'})
    const t=oneLine('[κινητό] '+oneLine(b.text));if(opts.startPi){try{await opts.startPi()}catch{/* inject reports */}}
     const r=await opts.inject(t)
+   return send(res,200,{ok:true,injected:!!r.injected,...(r.reason?{reason:r.reason}:{})})
+  }
+  if(method==='POST'&&path==='/api/image'){
+   const b=await body(req,12*1024*1024),cap=b.caption===undefined?'':b.caption
+   if(typeof b.data!=='string'||typeof cap!=='string'||cap.length>500)return send(res,400,{ok:false,error:'Invalid image'})
+   const buf=Buffer.from(b.data.replace(/^data:[^,]*;base64,/i,'').replace(/\s/g,''),'base64')
+   if(!buf.length)return send(res,400,{ok:false,error:'Invalid image'})
+   if(buf.length>8*1024*1024)return send(res,413,{ok:false,error:'Image too large'})
+   const ext=buf.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))?'png':buf.subarray(0,3).equals(Buffer.from([0xff,0xd8,0xff]))?'jpg':buf.length>=12&&buf.toString('latin1',0,4)==='RIFF'&&buf.toString('latin1',8,12)==='WEBP'?'webp':''
+   if(!ext)return send(res,400,{ok:false,error:'Invalid image'})
+   const dir=join(opts.stateDir,'mobile-inbox'),stamp=new Date(now()).toISOString().replace(/[-:]/g,'').replace('T','-').slice(0,15),abs=join(dir,`mobile-${stamp}-${randomBytes(2).toString('hex')}.${ext}`)
+   await mkdir(dir,{recursive:true});await writeFile(abs,buf,{mode:0o600})
+   try{const old=(await readdir(dir)).filter(f=>/^mobile-.+\.(png|jpg|webp)$/.test(f)).sort().reverse().slice(50);for(const f of old)await unlink(join(dir,f)).catch(()=>{})}catch{/* best effort */}
+   if(opts.startPi){try{await opts.startPi()}catch{/* inject reports */}}
+   const r=await opts.inject(oneLine('[κινητό] screenshot: '+abs+(cap.trim()?' — '+oneLine(cap):'')))
    return send(res,200,{ok:true,injected:!!r.injected,...(r.reason?{reason:r.reason}:{})})
   }
   send(res,404,{ok:false,error:'Not found'})

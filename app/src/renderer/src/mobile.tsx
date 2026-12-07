@@ -19,13 +19,13 @@ const M = {
     failed: 'Αποτυχία: ', unknown: 'άγνωστο', status: 'Κατάσταση', piOn: 'Pi: τρέχει', piOff: 'Pi: κλειστό', opening: 'Ανοίγει…', openPi: 'Άνοιξε το Pi', noTerm: 'Δεν υπάρχει ανοιχτό τερματικό στο HQ', voiceOn: 'Φωνή: ON', voiceOff: 'Φωνή: OFF', voiceClosed: 'Η φωνή είναι κλειστή (εξοικονόμηση RAM)',
     noProject: 'Χωρίς project', plan: 'Πλάνο', state: 'Κατάσταση: ', tasks: 'Εργασίες', noTasks: 'Καμία εργασία.', agents: 'Πράκτορες', noAgents: 'Κανένας.',
     comment: 'Σχόλιο', approve: 'Έγκριση', changes: 'Αλλαγές', reject: 'Απόρριψη', sent: 'Εστάλη: ', approvals: 'Εγκρίσεις', nothing: 'Τίποτα προς έγκριση.', planP: 'Πλάνο: ',
-    sendIris: 'Να σταλεί στον Iris;', sentOk: 'Στάλθηκε', piNotRunning: 'Το Pi δεν τρέχει', message: 'Μήνυμα', send: 'Αποστολή', lastReplies: 'Τελευταίες απαντήσεις', noReplies: 'Καμία απάντηση.',
+    sendIris: 'Να σταλεί στον Iris;', sentOk: 'Στάλθηκε', shot: '📷 Screenshot', shotPick: 'Επιλογή screenshot', shotSend: 'Στείλε', shotCancel: 'Άκυρο', shotSending: 'Στέλνεται…', shotOk: 'Στάλθηκε στο Pi ✓', shotType: 'Μόνο PNG, JPEG ή WebP.', shotBig: 'Η εικόνα είναι μεγαλύτερη από 8 MB.', shotBad: 'Μη έγκυρη εικόνα.', shotRead: 'Αποτυχία ανάγνωσης αρχείου.', shotPrev: 'Προεπισκόπηση screenshot', piNotRunning: 'Το Pi δεν τρέχει', message: 'Μήνυμα', send: 'Αποστολή', lastReplies: 'Τελευταίες απαντήσεις', noReplies: 'Καμία απάντηση.',
     badLink: 'Μη έγκυρος σύνδεσμος ή κλειδί.', keyRejected: 'Το κλειδί δεν δέχτηκε — πάρε νέο σύνδεσμο από το PC.', board: 'Πίνακας', pairH: 'Σύζευξη', pairHelp: 'Επικόλλησε τον σύνδεσμο σύζευξης ή το κλειδί (PC: Ρυθμίσεις → Κινητό → Αντιγραφή).', pairAria: 'Σύνδεσμος σύζευξης ή κλειδί', connect: 'Σύνδεση', retry: 'Δοκίμασε ξανά', loading: 'Φόρτωση…', sections: 'Ενότητες', pending: ' εκκρεμείς', locale: 'el-GR', newVer: 'Νέα έκδοση {v} διαθέσιμη', update: 'Ενημέρωση', updConfirm: 'Θα κλείσει το Pi και η φωνή. Συνέχεια;', updating: 'Ενημερώνεται… η σελίδα θα ξανασυνδεθεί μόνη της', updTimeout: 'Η ενημέρωση άργησε· δοκίμασε να ανανεώσεις τη σελίδα.' },
   en: { noReply: 'HQ is not responding (is the PC on?)', reauth: 'Needs a new connection: open the pairing link from Settings → Phone on the PC.', tooMany: 'Too many wrong attempts, try again shortly.', errN: 'Error ',
     failed: 'Failed: ', unknown: 'unknown', status: 'Status', piOn: 'Pi: running', piOff: 'Pi: stopped', opening: 'Opening…', openPi: 'Open Pi', noTerm: 'No terminal is open in HQ', voiceOn: 'Voice: ON', voiceOff: 'Voice: OFF', voiceClosed: 'Voice is off (saves RAM)',
     noProject: 'No project', plan: 'Plan', state: 'Status: ', tasks: 'Tasks', noTasks: 'No tasks.', agents: 'Agents', noAgents: 'None.',
     comment: 'Comment', approve: 'Approve', changes: 'Changes', reject: 'Reject', sent: 'Sent: ', approvals: 'Approvals', nothing: 'Nothing to approve.', planP: 'Plan: ',
-    sendIris: 'Send to Iris?', sentOk: 'Sent', piNotRunning: 'Pi is not running', message: 'Message', send: 'Send', lastReplies: 'Latest replies', noReplies: 'No replies.',
+    sendIris: 'Send to Iris?', sentOk: 'Sent', shot: '📷 Screenshot', shotPick: 'Choose screenshot', shotSend: 'Send', shotCancel: 'Cancel', shotSending: 'Sending…', shotOk: 'Sent to Pi ✓', shotType: 'PNG, JPEG or WebP only.', shotBig: 'The image is larger than 8 MB.', shotBad: 'Invalid image.', shotRead: 'Could not read the file.', shotPrev: 'Screenshot preview', piNotRunning: 'Pi is not running', message: 'Message', send: 'Send', lastReplies: 'Latest replies', noReplies: 'No replies.',
     badLink: 'Invalid link or key.', keyRejected: 'The key was not accepted — get a new link from the PC.', board: 'Board', pairH: 'Pairing', pairHelp: 'Paste the pairing link or key (PC: Settings → Phone → Copy).', pairAria: 'Pairing link or key', connect: 'Connect', retry: 'Try again', loading: 'Loading…', sections: 'Sections', pending: ' pending', locale: 'en-GB', newVer: 'New version {v} available', update: 'Update', updConfirm: 'Pi and voice will close. Continue?', updating: 'Updating… the page will reconnect by itself', updTimeout: 'The update is taking long; try reloading the page.' },
 } as const
 let cur: Lang = 'el'
@@ -157,6 +157,51 @@ function Approvals({ b }: { b: Board }) {
   </>
 }
 
+const SHOT_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+function Shot({ text, onSent }: { text: string; onSent: () => void }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [url, setUrl] = useState('')
+  const [res, setRes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const clear = () => { setFile(null); setUrl('') }
+  const pick = (f: File | undefined) => {
+    setRes('')
+    if (!f) return
+    if (!SHOT_TYPES.includes(f.type)) { clear(); setRes(T('shotType')); return }
+    if (f.size > 8 * 1024 * 1024) { clear(); setRes(T('shotBig')); return }
+    const fr = new FileReader()
+    fr.onload = () => { setFile(f); setUrl(String(fr.result)) }
+    fr.onerror = () => { clear(); setRes(T('shotRead')) }
+    fr.readAsDataURL(f)
+  }
+  const send = async () => {
+    if (!file || !url) return
+    setBusy(true); setRes(T('shotSending'))
+    try {
+      const data = url
+      const caption = text.trim().slice(0, 500)
+      const r = await call<{ ok: boolean; injected: boolean; reason?: string }>('/api/image', caption ? { data, caption } : { data })
+      if (r.ok && r.injected) { setRes(T('shotOk')); clear(); if (caption) onSent() } else setRes(T('piNotRunning') + (r.reason ? ' (' + r.reason + ')' : ''))
+    } catch (e) {
+      const m = (e as Error).message
+      setRes(m === T('errN') + 413 ? T('shotBig') : m === T('errN') + 400 ? T('shotBad') : m)
+    } finally { setBusy(false) }
+  }
+  return <div style={{ marginTop: 8 }}>
+    <input id="shot-file" type="file" accept="image/png,image/jpeg,image/webp" aria-label={T('shotPick')} hidden onChange={e => { pick(e.target.files?.[0]); e.target.value = '' }} />
+    <div className="row" style={{ alignItems: 'center' }}>
+      <button className="alt" style={{ minHeight: 44 }} disabled={busy} onClick={() => document.getElementById('shot-file')?.click()}>{T('shot')}</button>
+    </div>
+    {file && <div className="row" style={{ alignItems: 'center' }}>
+      <img src={url} alt={T('shotPrev')} style={{ height: 56, maxWidth: 96, objectFit: 'cover', borderRadius: 6 }} />
+      <small>{(file.size / 1024).toFixed(0)} KB</small>
+      <button style={{ minHeight: 44 }} disabled={busy} onClick={() => void send()}>{T('shotSend')}</button>
+      <button className="alt" style={{ minHeight: 44 }} disabled={busy} onClick={() => { clear(); setRes('') }}>{T('shotCancel')}</button>
+    </div>}
+    <p role="status" aria-live="polite" className="ok">{res}</p>
+  </div>
+}
+
 function Iris({ replies }: { replies: Reply[] }) {
   const [text, setText] = useState('')
   const [res, setRes] = useState('')
@@ -179,6 +224,7 @@ function Iris({ replies }: { replies: Reply[] }) {
       <small>{text.length}/2000</small>
     </div>
     <p role="status" className="ok">{res}</p>
+    <Shot text={text} onSent={() => setText('')} />
     <h2>{T('lastReplies')}</h2>
     {replies.length === 0 && <p><small>{T('noReplies')}</small></p>}
     {replies.map((r, i) => <div className="card" key={i}><small>{new Date(r.ts).toLocaleString(T('locale'))}</small><div style={{ whiteSpace: 'pre-wrap' }}>{r.text}</div></div>)}

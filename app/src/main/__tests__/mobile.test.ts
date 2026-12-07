@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
-import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
+import {mkdtemp, mkdir, readdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {request} from 'node:http'
@@ -401,6 +401,87 @@ describe('mobile', () => {
       const r = await post(p, '/api/message', {text: 'again'})
       expect(r.json).toEqual({ok: true, injected: true})
       expect(h.inject).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe('/api/image', () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
+    const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+    const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([1, 2, 3, 4]), Buffer.from('WEBPVP8 ')])
+    const b64 = (b: Buffer) => b.toString('base64')
+    const inbox = async (d: string) => (await readdir(join(d, 'mobile-inbox')).catch(() => [] as string[]))
+
+    it('no token → 401', async () => {
+      const h = await setup()
+      const p = await h.start()
+      const r = await req(p, {method: 'POST', path: '/api/image', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: b64(PNG)})})
+      expect(r.status).toBe(401)
+      expect(h.inject).not.toHaveBeenCalled()
+    })
+
+    it('non-image bytes → 400', async () => {
+      const h = await setup()
+      const p = await h.start()
+      expect((await post(p, '/api/image', {data: b64(Buffer.from('hello'))})).status).toBe(400)
+      expect(await inbox(h.stateDir)).toEqual([])
+      expect(h.inject).not.toHaveBeenCalled()
+    })
+
+    it('decoded > 8 MB → 413', async () => {
+      const h = await setup()
+      const p = await h.start()
+      const big = Buffer.concat([PNG, Buffer.alloc(8 * 1024 * 1024 + 1 - PNG.length)])
+      expect((await post(p, '/api/image', {data: b64(big)})).status).toBe(413)
+      expect(await inbox(h.stateDir)).toEqual([])
+    })
+
+    it('valid PNG saved + injected; caption newline flattened', async () => {
+      const h = await setup()
+      const p = await h.start()
+      const r = await post(p, '/api/image', {data: b64(PNG), caption: 'line1\nline2'})
+      expect(r.status).toBe(200)
+      expect(r.json.ok).toBe(true)
+      const files = await inbox(h.stateDir)
+      expect(files).toHaveLength(1)
+      expect(files[0]).toMatch(/\.png$/)
+      expect(h.inject).toHaveBeenCalledTimes(1)
+      const line = h.inject.mock.calls[0][0]
+      expect(line.startsWith('[κινητό] screenshot: ')).toBe(true)
+      expect(line).toContain(join(h.stateDir, 'mobile-inbox', files[0]))
+      expect(line).not.toContain('\n')
+      expect(line).toContain('line1')
+      expect(line).toContain('line2')
+    })
+
+    it('data: URL prefix, JPEG → .jpg, WebP → .webp', async () => {
+      const h = await setup()
+      const p = await h.start()
+      expect((await post(p, '/api/image', {data: 'data:image/png;base64,' + b64(PNG)})).status).toBe(200)
+      expect((await post(p, '/api/image', {data: b64(JPG)})).status).toBe(200)
+      expect((await post(p, '/api/image', {data: b64(WEBP)})).status).toBe(200)
+      const exts = (await inbox(h.stateDir)).map(f => f.split('.').pop()).sort()
+      expect(exts).toEqual(['jpg', 'png', 'webp'])
+    })
+
+    it('retention keeps 50 newest, including the new file', async () => {
+      const h = await setup()
+      const p = await h.start()
+      const dir = join(h.stateDir, 'mobile-inbox')
+      await mkdir(dir, {recursive: true})
+      for (let i = 0; i < 55; i++) await writeFile(join(dir, `mobile-19000101-000000-${String(i).padStart(4, '0')}.png`), 'x')
+      expect((await post(p, '/api/image', {data: b64(PNG)})).status).toBe(200)
+      const files = await inbox(h.stateDir)
+      expect(files.length).toBeLessThanOrEqual(50)
+      const line = h.inject.mock.calls[0][0]
+      expect(files.some(f => line.includes(f))).toBe(true)
+      expect(files).not.toContain('mobile-19000101-000000-0000.png')
+    })
+
+    it('/api/message still rejects bodies > 8192 with 413', async () => {
+      const h = await setup()
+      const p = await h.start()
+      expect((await post(p, '/api/message', {text: 'a'.repeat(9000)})).status).toBe(413)
+      expect(h.inject).not.toHaveBeenCalled()
     })
   })
 })
