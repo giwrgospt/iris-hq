@@ -13,7 +13,7 @@ export const DEFAULT_TUNE:Prefs['tune']={mode:'weekly',day:1,hour:10}
 export const LANGS:readonly Lang[]=['el','en']
 export const AGENTS:readonly AgentChoice[]=['pi','claude-code','hermes','other']
 // Official install command per agent; the main process picks from this map, the renderer only sends the choice.
-export const INSTALL_COMMANDS:Readonly<Record<AgentChoice,string|null>>={pi:'npm install -g @earendil-works/pi-coding-agent','claude-code':'npm install -g @anthropic-ai/claude-code',hermes:'iex (irm https://hermes-agent.nousresearch.com/install.ps1)',other:null}
+export const INSTALL_COMMANDS:Readonly<Record<AgentChoice,string|null>>={pi:'npm install -g @earendil-works/pi-coding-agent','claude-code':'npm install -g @anthropic-ai/claude-code',hermes:null,other:null}
 export function cleanPrefsPatch(v:unknown):PrefsPatch{
  const o=(v&&typeof v==='object'?v:{}) as Record<string,unknown>,r:PrefsPatch={}
  if(LANGS.includes(o.lang as Lang))r.lang=o.lang as Lang

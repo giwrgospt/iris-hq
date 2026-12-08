@@ -18,14 +18,15 @@ describe('INSTALL_COMMANDS', () => {
   it('has exactly the AGENTS keys; other is null; the rest are fixed non-empty strings', () => {
     expect(Object.keys(INSTALL_COMMANDS).sort()).toEqual([...AGENTS].sort())
     expect(INSTALL_COMMANDS.other).toBeNull()
-    for (const a of AGENTS.filter(x => x !== 'other')) {
+    expect(INSTALL_COMMANDS.hermes).toBeNull()
+    for (const a of AGENTS.filter(x => x !== 'other' && x !== 'hermes')) {
       const c = INSTALL_COMMANDS[a]
       expect(typeof c).toBe('string')
       expect(c!.length).toBeGreaterThan(0)
       expect(c).not.toMatch(/[\r\n;&|`<>]|\$\{/)
     }
     expect(INSTALL_COMMANDS['claude-code']).toContain('npm install -g')
-    expect(INSTALL_COMMANDS.hermes).toContain('hermes-agent.nousresearch.com')
+    for (const c of Object.values(INSTALL_COMMANDS)) if (c) expect(c).not.toMatch(/\biex\b|\birm /i)
   })
 })
 
