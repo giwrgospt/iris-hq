@@ -72,7 +72,27 @@ function openSplash(text:string,percent:number|null=null){
 function confirmUpdate(version:string):Promise<boolean>{
  let logo='<div class="logo">I</div>';try{logo=`<img class="logo" style="width:96px;height:96px;border-radius:14px;image-rendering:pixelated;background:none" src="data:image/png;base64,${readFileSync(join(here,'../renderer','logo.png')).toString('base64')}" alt="">`}catch{/* letter fallback */}
  return new Promise<boolean>(resolve=>{const esc=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0d12;color:rgb(230,222,237);display:flex;align-items:center;justify-content:center;height:100vh;padding:24px}.box{text-align:center;max-width:320px}.logo{width:48px;height:48px;margin:0 auto 20px;border-radius:12px;background:linear-gradient(135deg,#8b5cf6,#6366f1);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#fff}h1{font-size:18px;font-weight:600;margin-bottom:12px}p{font-size:14px;color:rgb(161,149,176);line-height:1.5;margin-bottom:28px}.btns{display:flex;gap:12px;flex-direction:column}button{font-family:inherit;font-size:14px;padding:10px 20px;border-radius:8px;border:1px solid;cursor:pointer;font-weight:500;transition:all .15s}button:focus{outline:2px solid #8b5cf6;outline-offset:2px}.primary{background:#8b5cf6;border-color:#8b5cf6;color:#fff}.primary:hover{background:#7c3aed}.secondary{background:transparent;border-color:rgb(48,40,59);color:rgb(230,222,237)}.secondary:hover{background:rgba(139,92,246,.1)}</style></head><body><div class="box">${logo}<h1>${esc(L('updateTitle',{version}))}</h1><p>${esc(L('updateBody'))}</p><div class="btns"><button class="primary" onclick="document.title='iris:ok'">${esc(L('updateOk'))}</button><button class="secondary" onclick="document.title='iris:cancel'">${esc(L('updateCancel'))}</button></div></div><script>document.addEventListener('keydown',e=>{if(e.key==='Enter')document.title='iris:ok';else if(e.key==='Escape')document.title='iris:cancel'})</script></body></html>`
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8">` +
+    `<style>*{margin:0;padding:0;box-sizing:border-box}` +
+    `body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0d12;color:rgb(230,222,237);display:flex;align-items:center;justify-content:center;height:100vh;padding:24px}` +
+    `.box{text-align:center;max-width:320px}` +
+    `.logo{width:48px;height:48px;margin:0 auto 20px;border-radius:12px;background:linear-gradient(135deg,#8b5cf6,#6366f1);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#fff}` +
+    `h1{font-size:18px;font-weight:600;margin-bottom:12px}` +
+    `p{font-size:14px;color:rgb(161,149,176);line-height:1.5;margin-bottom:28px}` +
+    `.btns{display:flex;gap:12px;flex-direction:column}` +
+    `button{font-family:inherit;font-size:14px;padding:10px 20px;border-radius:8px;border:1px solid;cursor:pointer;font-weight:500;transition:all .15s}` +
+    `button:focus{outline:2px solid #8b5cf6;outline-offset:2px}` +
+    `.primary{background:#8b5cf6;border-color:#8b5cf6;color:#fff}.primary:hover{background:#7c3aed}` +
+    `.secondary{background:transparent;border-color:rgb(48,40,59);color:rgb(230,222,237)}.secondary:hover{background:rgba(139,92,246,.1)}` +
+    `</style></head>` +
+    `<body>` +
+    `<div class="box">${logo}` +
+    `<h1>${esc(L('updateTitle',{version}))}</h1>` +
+    `<p>${esc(L('updateBody'))}</p>` +
+    `<div class="btns"><button class="primary" onclick="document.title='iris:ok'">${esc(L('updateOk'))}</button>` +
+    `<button class="secondary" onclick="document.title='iris:cancel'">${esc(L('updateCancel'))}</button>` +
+    `</div></div>` +
+    `<script>document.addEventListener('keydown',e=>{if(e.key==='Enter')document.title='iris:ok';else if(e.key==='Escape')document.title='iris:cancel'})</script></body></html>`
   const w=new BrowserWindow({width:360,height:450,frame:false,resizable:false,maximizable:false,fullscreenable:false,show:false,center:true,modal:!!main,parent:main??undefined,backgroundColor:'#0d0d12',title:card.appName,
    webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}})
   let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;if(!w.isDestroyed())w.close();resolve(ok)}
@@ -205,7 +225,29 @@ async function start(){
   voice:{get:()=>({enabled:voiceEnabled,running:!!voice?.isRunning()}),set:on=>setVoiceEnabled(on)}});app.on('before-quit',()=>void mobileInst.stop());void mobileInst.init().catch(()=>{});handler('mobile:get',()=>mobileInst.status());handler('mobile:set',(_e,v)=>{if(typeof v!=='boolean')throw Error('Invalid mobile setting');return mobileInst.set(v)});handler('mobile:rotateKey',()=>mobileInst.rotateKey());
  const schedule=createSchedule({stateDir,getPrefs:()=>prefs,piBusy,piRunning:async()=>(await tty.status()).piRunning,inject:t=>tty.inject(t),recentFailures:async()=>failuresFromEvents(await state.getRecentEvents(500),card.team.filter(m=>m.role!=='lead').map(m=>m.name))});schedule.start();app.on('before-quit',()=>schedule.stop())
  const notified=new Set<string>()
- async function notifyNeeds(){const {activeProject}=await state.get();if(!activeProject)return;const board=await state.getProject(activeProject);if(!board)return;const total=Number(board.plan?.status==='awaiting-approval')+board.approvals.filter(a=>a.status==='pending').length+board.tasks.filter(t=>t.status==='blocked'||(t.status==='in-progress'&&Date.now()-Date.parse(t.since??'')>1200000)).length;const old=counts.get(activeProject)??0;counts.set(activeProject,total);if(total>old){{const items:{kind:'plan'|'approval';id:string;title:string}[]=[];if(board.plan?.status==='awaiting-approval')items.push({kind:'plan',id:'plan',title:board.plan.title});for(const a of board.approvals)if(a.status==='pending')items.push({kind:'approval',id:a.id,title:a.title});for(const it of items){const key=`${activeProject}:${it.kind}:${it.id}:${it.title}`;if(notified.has(key))continue;notified.add(key);void remote.notify({...it,project:activeProject}).catch(()=>{});}}announce(total===1?'Ένα θέμα χρειάζεται την έγκρισή σου.':`${total} θέματα χρειάζονται την έγκρισή σου.`);if(main&&(!main.isFocused()||main.isMinimized())){const projects=(await state.get()).projects,projectName=projects.find(p=>p.slug===activeProject)?.name??card.appName;const bodyText=total===1?L('needsOne'):L('needsMany',{n:total});showToast({title:L('needsTitle'),project:projectName,line:bodyText,onClick:()=>{if(main?.isMinimized())main.restore();main?.show();main?.focus()}})}}}
+ async function notifyNeeds(){
+  const {activeProject}=await state.get();
+  if(!activeProject)return;
+  const board=await state.getProject(activeProject);
+  if(!board)return;
+  const total=Number(board.plan?.status==='awaiting-approval')+board.approvals.filter(a=>a.status==='pending').length+board.tasks.filter(t=>t.status==='blocked'||(t.status==='in-progress'&&Date.now()-Date.parse(t.since??'')>1200000)).length;
+  const old=counts.get(activeProject)??0;
+  counts.set(activeProject,total);
+  if(total>old){{const items:{kind:'plan'|'approval';
+  id:string;
+  title:string}[]=[];
+  if(board.plan?.status==='awaiting-approval')items.push({kind:'plan',id:'plan',title:board.plan.title});
+  for(const a of board.approvals)if(a.status==='pending')items.push({kind:'approval',id:a.id,title:a.title});
+  for(const it of items){const key=`${activeProject}:${it.kind}:${it.id}:${it.title}`;
+  if(notified.has(key))continue;
+  notified.add(key);
+  void remote.notify({...it,project:activeProject}).catch(()=>{});
+  }}announce(total===1?'Ένα θέμα χρειάζεται την έγκρισή σου.':`${total} θέματα χρειάζονται την έγκρισή σου.`);
+  if(main&&(!main.isFocused()||main.isMinimized())){const projects=(await state.get()).projects,projectName=projects.find(p=>p.slug===activeProject)?.name??card.appName;
+  const bodyText=total===1?L('needsOne'):L('needsMany',{n:total});
+  showToast({title:L('needsTitle'),project:projectName,line:bodyText,onClick:()=>{if(main?.isMinimized())main.restore();
+  main?.show();
+  main?.focus()}})}}}
  async function noteIdle(){const latest=(await state.getRecentEvents(1))[0];if(!latest||latest.type!=='idle'||latest.ts===lastNotice)return;lastNotice=latest.ts
   // Voice conversation: Iris speaks a short AI summary of Pi's answer (IRIS_VOICE_SUMMARY=0 -> first sentences); a newer spoken question drops a stale summary.
   const raw=typeof latest.payload?.reply==='string'?latest.payload.reply:'',reply=raw&&speakable(raw,220);

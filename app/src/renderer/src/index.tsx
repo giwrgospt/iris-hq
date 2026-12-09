@@ -53,7 +53,25 @@ function App(){const {t,prefs}=useLang();const {board,projects,active,events,liv
  useEffect(()=>{try{localStorage.setItem('hq-rail-collapsed',railCollapsed?'1':'0')}catch{}},[railCollapsed])
  return <div className="app" style={{'--accent':card.uiAccent} as React.CSSProperties} data-clock={clock}>
   <header className="titlebar"><div className="brand"><span className="brand-symbol">◆</span><strong>{card.appName}</strong><small>{t('app.missionControl')}</small></div><div className="grow"/><button aria-label={t('app.minimize')} onClick={()=>void window.api.window('minimize')}>─</button><button aria-label={t('app.maximize')} onClick={()=>void window.api.window('maximize')}>□</button><button className="quit" aria-label={t('app.close')} onClick={()=>void window.api.window('close')}>×</button></header>
-  <div className={'desktop '+(railCollapsed?'rail-collapsed':'')}><aside className="rail"><div className="rail-header"><span className="kicker">{t('app.workspace')}</span></div><button className="rail-toggle" aria-expanded={!railCollapsed} aria-label={railCollapsed?t('app.expandRail'):t('app.collapseRail')} title={(railCollapsed?t('app.expand'):t('app.collapse'))+' '+t('app.railHint')} onClick={()=>setRailCollapsed(x=>!x)}>{railCollapsed?'›':'‹'}</button>{tabs.map((x,i)=><button className={x===tab?'current':''} aria-current={x===tab?'page':undefined} aria-label={x==='Feedback'?x:t('tab.'+x)} title={x==='Feedback'?x:t('tab.'+x)} onClick={()=>setTab(x)} key={x}><span>{icons[allTabs.indexOf(x)]}</span><span className="tab-label">{x==='Feedback'?x:t('tab.'+x)}</span></button>)}<div className="grow"/><button className={tab==='Settings'?'current':''} aria-label={t('tab.Settings')} title={t('tab.Settings')} onClick={()=>setTab('Settings')}><span>⚙</span><span className="tab-label">{t('tab.Settings')}</span></button><footer><span className={'dot '+(liveSession?'live':'')}/><span className="footer-label"> {liveSession?t('app.live'):t('app.standby')}</span></footer></aside>
+  <div className={'desktop '+(railCollapsed?'rail-collapsed':'')}>
+  <aside className="rail">
+  <div className="rail-header">
+  <span className="kicker">{t('app.workspace')}</span>
+  </div>
+  <button className="rail-toggle" aria-expanded={!railCollapsed} aria-label={railCollapsed?t('app.expandRail'):t('app.collapseRail')} title={(railCollapsed?t('app.expand'):t('app.collapse'))+' '+t('app.railHint')} onClick={()=>setRailCollapsed(x=>!x)}>{railCollapsed?'›':'‹'}</button>{tabs.map((x,i)=>
+  <button className={x===tab?'current':''} aria-current={x===tab?'page':undefined} aria-label={x==='Feedback'?x:t('tab.'+x)} title={x==='Feedback'?x:t('tab.'+x)} onClick={()=>setTab(x)} key={x}>
+  <span>{icons[allTabs.indexOf(x)]}</span>
+  <span className="tab-label">{x==='Feedback'?x:t('tab.'+x)}</span>
+  </button>)}<div className="grow"/>
+  <button className={tab==='Settings'?'current':''} aria-label={t('tab.Settings')} title={t('tab.Settings')} onClick={()=>setTab('Settings')}>
+  <span>⚙</span>
+  <span className="tab-label">{t('tab.Settings')}</span>
+  </button>
+  <footer>
+  <span className={'dot '+(liveSession?'live':'')}/>
+  <span className="footer-label"> {liveSession?t('app.live'):t('app.standby')}</span>
+  </footer>
+  </aside>
    <main className="workspace"><div className="hud"><span className="kicker">⌁ &nbsp; {t('app.missionControl')}</span><span className="hud-path">{board?t('app.working',{name:board.project.name}):t('app.noProject')}</span><div className="grow"/><SetupChip open={()=>setTab('Settings')}/><UpdateButton/>{board?.plan&&board.plan.status!=='awaiting-approval'&&<button className="chip" onClick={()=>setDecision('plan')}>{t('app.plan')} · {board.plan.status}</button>}<button className="chip" onClick={()=>setAboutOpen(true)} title={t('app.about')}>ⓘ</button><span className={'signal '+(liveSession?'live':'')}>{liveSession?t('app.connected'):t('app.local')}</span></div>
    {attention.count>0&&<div className="attention"><strong>● &nbsp; {t('app.needsYou')} · {attention.count}</strong>{attention.plan&&<button onClick={()=>setDecision('plan')}>{attention.plan.title}</button>}{attention.approvals.map(a=><button key={a.id} onClick={()=>setDecision(a.id)}>{a.title}</button>)}{attention.alerts.length>0&&<button onClick={()=>setTab('Tasks')}>{t('app.taskAlerts',{n:attention.alerts.length})}</button>}</div>}
    {error&&<div className="banner failure">{error}</div>}

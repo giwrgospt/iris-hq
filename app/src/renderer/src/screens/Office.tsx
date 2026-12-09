@@ -64,7 +64,20 @@ export default function Office({project,liveSession,events,sweep}:{project:Board
  })},[project,completed,timeSlice]);
  const member=card.team.find(m=>m.name===inspect), sprite=member?SPRITES[member.name]:undefined;
  return <section className="office-view">
-  <header className="screen-head"><div><p className="kicker">{t('office.kicker')}&nbsp; / &nbsp;01</p><h1>{t('office.title')}</h1></div><div className="grow"/><div className="agent-strip">{card.team.map(m=>{const last=events.find(e=>e.agent===m.name),st=project?.agents.agents[m.name]?.state??'idle',a=last?age(last.ts,now,t('office.now')):null;return <button key={m.name} className={'agent-chip '+st} onClick={()=>setInspect(m.name)} title={last?`${memo(last)} · ${a}`:t('office.noActivity')} style={{'--member':SPRITES[m.name]?.colour??'var(--accent)'} as React.CSSProperties}><img src={SPRITES[m.name]?.portrait} alt=""/><span><strong>{m.name}</strong><small>{last?`${a} · ${clip(last.type==='spawn'||last.type==='done'?String(last.payload.description??last.type):last.type.replaceAll('_',' '),22)}`:st}</small></span></button>})}</div><IrisBadge/>{(import.meta.env.DEV||new URLSearchParams(location.search).has('devtools'))&&<button aria-pressed={overlay} onClick={()=>setOverlay(!overlay)}>{t('office.coords')}</button>}</header>
+  <header className="screen-head">
+  <div>
+  <p className="kicker">{t('office.kicker')}&nbsp; / &nbsp;01</p>
+  <h1>{t('office.title')}</h1>
+  </div>
+  <div className="grow"/>
+  <div className="agent-strip">{card.team.map(m=>{const last=events.find(e=>e.agent===m.name),st=project?.agents.agents[m.name]?.state??'idle',a=last?age(last.ts,now,t('office.now')):null;return <button key={m.name} className={'agent-chip '+st} onClick={()=>setInspect(m.name)} title={last?`${memo(last)} · ${a}`:t('office.noActivity')} style={{'--member':SPRITES[m.name]?.colour??'var(--accent)'} as React.CSSProperties}>
+  <img src={SPRITES[m.name]?.portrait} alt=""/>
+  <span>
+  <strong>{m.name}</strong>
+  <small>{last?`${a} · ${clip(last.type==='spawn'||last.type==='done'?String(last.payload.description??last.type):last.type.replaceAll('_',' '),22)}`:st}</small>
+  </span>
+  </button>})}</div>
+  <IrisBadge/>{(import.meta.env.DEV||new URLSearchParams(location.search).has('devtools'))&&<button aria-pressed={overlay} onClick={()=>setOverlay(!overlay)}>{t('office.coords')}</button>}</header>
   {(!project||project.project.slug===LIVE_PROJECT)&&<p className="banner">{t('office.live')}</p>}
   <div className="office-grid"><div className="map-wrap"><div className={'map '+(liveSession&&!sweep?'lit':'dim')} data-lights={liveSession&&!sweep?'on':'off'}><img className="floor" src={OFFICE_MAP} alt={t('office.mapAlt')}/>
    {Object.keys(ROOM_REGIONS).map(r=>{const k=r as Room;const [x,y,w,h]=ROOM_REGIONS[k];return <div key={k} className="room-hit" title={card.rooms[k]} style={{left:`${x}%`,top:`${y}%`,width:`${w}%`,height:`${h}%`}}><span>{card.rooms[k]}</span></div>})}
