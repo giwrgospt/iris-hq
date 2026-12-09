@@ -78,7 +78,7 @@ function App(){const {t,prefs}=useLang();const {board,projects,active,events,liv
    <div className={'stage '+(tab==='Office'?'side':'')}><ErrorBoundary label={t('app.tabContent')} key={tab}><div className={'surface '+(tab==='Office'?'office-surface':'')}>
     {tab==='Office'&&<Office key={active??'none'} project={board} liveSession={liveSession} events={events} sweep={sweep}/>}
     {tab==='Projects'&&<Projects status={status} active={active} onNotice={flash}/>}{tab==='Tasks'&&<Tasks board={board}/>}
-    {tab==='Decisions'&&<Decisions board={board} onPlan={()=>setDecision('plan')} onApproval={a=>setDecision(a.id)}/>}
+    {tab==='Decisions'&&<Decisions board={board} onPlan={()=>setDecision('plan')} onApproval={a=>setDecision(a.id)} notice={flash}/>}
     {tab==='Brief'&&<Brief board={board} onPlan={()=>setDecision('plan')}/>}{tab==='Timeline'&&<Timeline projects={projects}/>}{tab==='Feedback'&&Feedback&&<Suspense fallback={null}><Feedback/></Suspense>}{tab==='Settings'&&<ExtensionSettings/>}
     {tab==='Voice'&&<VoicePanel/>}
    </div></ErrorBoundary>

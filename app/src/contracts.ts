@@ -183,7 +183,9 @@ export interface API {
  terminal:{attach(sid:string):Promise<{pid:number;buffer:string}>;data(sid:string,data:string):Promise<void>;resize(sid:string,cols:number,rows:number):Promise<void>;kill(sid:string):Promise<void>;clear(sid:string):Promise<void>;status(sid?:string):Promise<TerminalStatus>;launchPi(sid:string):Promise<{ok:boolean;adapter?:boolean;error?:string}>;inject(text:string):Promise<{injected:boolean;reason?:string}>;onData(fn:(p:{sid:string;data:string})=>void):()=>void;openLink(url:string):Promise<void>}
  coordinates:{open():Promise<unknown>;save(data:unknown):Promise<string|null>}
  projects:{list():Promise<(Project&{branch:string|null;dirty:boolean|null})[]>;load(slug:string):Promise<ActionResult>;add(path?:string):Promise<ActionResult>;'new'(name:string,base?:string):Promise<ActionResult>}
- decisions:{decidePlan(slug:string,decision:Decision,note:string):Promise<ActionResult>;decideApproval(slug:string,id:string,decision:Decision,note:string):Promise<ActionResult>}
+ decisions:{decidePlan(slug:string,decision:Decision,note:string):Promise<ActionResult>;decideApproval(slug:string,id:string,decision:Decision,note:string):Promise<ActionResult>;
+  /** Approves every approval still `pending` for the project (the plan is NOT included) in one locked write; sends ONE message to Pi listing the titles. Resolves {ok:true,count,injected} or {ok:false,error:'unknown_project'|'no_pending_approval',count:0}. Per the plan contract; handler (grim) not yet visible in code: not verified. */
+  approveAll(slug:string,note:string):Promise<ActionResult&{count:number}>}
  remote:{get():Promise<RemoteStatus>;set(enabled:boolean):Promise<RemoteStatus>;test():Promise<{ok:boolean;error?:string}>}
  mobile:{get():Promise<MobileStatus>;set(enabled:boolean):Promise<MobileStatus>;rotateKey():Promise<MobileStatus>}
  timeline:{query(filter:LogQuery):Promise<{events:LogEvent[];next:LogCursor|null}>}

@@ -8,7 +8,7 @@ const api:API={
  state:{get:call('state:get'),getProject:call('state:getProject'),getRecentEvents:call('state:getRecentEvents'),getTelemetryStatus:call('state:getTelemetryStatus'),setActiveProject:call('state:setActiveProject')},
  coordinates:{open:call('coordinates:open'),save:call('coordinates:save')},
  projects:{list:call('projects:list'),load:call('projects:load'),add:call('projects:add'),new:call('projects:new')},
- decisions:{decidePlan:call('decisions:decidePlan'),decideApproval:call('decisions:decideApproval')},
+ decisions:{decidePlan:call('decisions:decidePlan'),decideApproval:call('decisions:decideApproval'),approveAll:call('decisions:approveAll')},
  timeline:{query:call('timeline:query')},globalExtension:{status:call('extension:status'),set:call('extension:set')},
  remote:{get:call('remote:get'),set:(enabled:boolean)=>call('remote:set')(enabled),test:call('remote:test')},
  mobile:{get:call('mobile:get'),set:(enabled:boolean)=>call('mobile:set')(enabled),rotateKey:call('mobile:rotateKey')},

@@ -18,7 +18,7 @@ const M = {
   el: { noReply: 'Το HQ δεν απαντά (είναι ανοιχτό το PC;)', reauth: 'Χρειάζεται νέα σύνδεση: άνοιξε τον σύνδεσμο σύζευξης από Ρυθμίσεις → Κινητό στο PC.', tooMany: 'Πολλές λάθος προσπάθειες, δοκίμασε σε λίγο.', errN: 'Σφάλμα ',
     failed: 'Αποτυχία: ', unknown: 'άγνωστο', status: 'Κατάσταση', piOn: 'Pi: τρέχει', piOff: 'Pi: κλειστό', opening: 'Ανοίγει…', openPi: 'Άνοιξε το Pi', noTerm: 'Δεν υπάρχει ανοιχτό τερματικό στο HQ', voiceOn: 'Φωνή: ON', voiceOff: 'Φωνή: OFF', voiceClosed: 'Η φωνή είναι κλειστή (εξοικονόμηση RAM)',
     noProject: 'Χωρίς project', plan: 'Πλάνο', state: 'Κατάσταση: ', tasks: 'Εργασίες', noTasks: 'Καμία εργασία.', agents: 'Πράκτορες', noAgents: 'Κανένας.',
-    comment: 'Σχόλιο', approve: 'Έγκριση', changes: 'Αλλαγές', reject: 'Απόρριψη', sent: 'Εστάλη: ', approvals: 'Εγκρίσεις', nothing: 'Τίποτα προς έγκριση.', planP: 'Πλάνο: ',
+    comment: 'Σχόλιο', approve: 'Έγκριση', approveAll: 'Έγκριση όλων', changes: 'Αλλαγές', reject: 'Απόρριψη', sent: 'Εστάλη: ', approvals: 'Εγκρίσεις', nothing: 'Τίποτα προς έγκριση.', planP: 'Πλάνο: ',
     sendIris: 'Να σταλεί στον Iris;', sentOk: 'Στάλθηκε', shot: '📷 Screenshot', shotPick: 'Επιλογή screenshot', shotSend: 'Στείλε', shotCancel: 'Άκυρο', shotSending: 'Στέλνεται…', shotOk: 'Στάλθηκε στο Pi ✓', shotType: 'Μόνο PNG, JPEG ή WebP.', shotBig: 'Η εικόνα είναι μεγαλύτερη από 8 MB.', shotBad: 'Μη έγκυρη εικόνα.', shotRead: 'Αποτυχία ανάγνωσης αρχείου.', shotPrev: 'Προεπισκόπηση screenshot', piNotRunning: 'Το Pi δεν τρέχει', message: 'Μήνυμα', send: 'Αποστολή', lastReplies: 'Τελευταίες απαντήσεις', noReplies: 'Καμία απάντηση.',
     badLink: 'Μη έγκυρος σύνδεσμος ή κλειδί.',
     keyRejected: 'Το κλειδί δεν δέχτηκε — πάρε νέο σύνδεσμο από το PC.',
@@ -40,7 +40,7 @@ const M = {
   en: { noReply: 'HQ is not responding (is the PC on?)', reauth: 'Needs a new connection: open the pairing link from Settings → Phone on the PC.', tooMany: 'Too many wrong attempts, try again shortly.', errN: 'Error ',
     failed: 'Failed: ', unknown: 'unknown', status: 'Status', piOn: 'Pi: running', piOff: 'Pi: stopped', opening: 'Opening…', openPi: 'Open Pi', noTerm: 'No terminal is open in HQ', voiceOn: 'Voice: ON', voiceOff: 'Voice: OFF', voiceClosed: 'Voice is off (saves RAM)',
     noProject: 'No project', plan: 'Plan', state: 'Status: ', tasks: 'Tasks', noTasks: 'No tasks.', agents: 'Agents', noAgents: 'None.',
-    comment: 'Comment', approve: 'Approve', changes: 'Changes', reject: 'Reject', sent: 'Sent: ', approvals: 'Approvals', nothing: 'Nothing to approve.', planP: 'Plan: ',
+    comment: 'Comment', approve: 'Approve', approveAll: 'Approve all', changes: 'Changes', reject: 'Reject', sent: 'Sent: ', approvals: 'Approvals', nothing: 'Nothing to approve.', planP: 'Plan: ',
     sendIris: 'Send to Iris?', sentOk: 'Sent', shot: '📷 Screenshot', shotPick: 'Choose screenshot', shotSend: 'Send', shotCancel: 'Cancel', shotSending: 'Sending…', shotOk: 'Sent to Pi ✓', shotType: 'PNG, JPEG or WebP only.', shotBig: 'The image is larger than 8 MB.', shotBad: 'Invalid image.', shotRead: 'Could not read the file.', shotPrev: 'Screenshot preview', piNotRunning: 'Pi is not running', message: 'Message', send: 'Send', lastReplies: 'Latest replies', noReplies: 'No replies.',
     badLink: 'Invalid link or key.', keyRejected: 'The key was not accepted — get a new link from the PC.', board: 'Board', pairH: 'Pairing', pairHelp: 'Paste the pairing link or key (PC: Settings → Phone → Copy).', pairAria: 'Pairing link or key', connect: 'Connect', retry: 'Try again', loading: 'Loading…', sections: 'Sections', pending: ' pending', locale: 'en-GB', newVer: 'New version {v} available', update: 'Update', updConfirm: 'Pi and voice will close. Continue?', updating: 'Updating… the page will reconnect by itself', updTimeout: 'The update is taking long; try reloading the page.' },
 } as const
@@ -163,10 +163,29 @@ function Decide({ kind, id, title, extra }: { kind: 'plan' | 'approval'; id?: st
   </section>
 }
 
+function ApproveAll({ n }: { n: number }) {
+  const [res, setRes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const label = T('approveAll') + ' (' + n + ')'
+  const send = async () => {
+    if (!confirm(label + (cur === 'el' ? ';' : '?'))) return
+    setBusy(true)
+    try {
+      const r = await call<{ ok: boolean; count?: number; error?: string }>('/api/decide', { kind: 'all-approvals', decision: 'approve', note: '' })
+      setRes(r.ok ? T('sent') + T('approveAll') + (r.count != null ? ' (' + r.count + ')' : '') : T('failed') + (r.error ?? T('unknown')))
+    } catch (e) { setRes((e as Error).message) } finally { setBusy(false) }
+  }
+  return <section className="card" aria-label={label}>
+    <button disabled={busy} onClick={() => void send()}>{label}</button>
+    <p role="status" className="ok">{res}</p>
+  </section>
+}
+
 function Approvals({ b }: { b: Board }) {
   const plan = b.plan?.status === 'awaiting-approval'
   return <>
     <h1>{T('approvals')}</h1>
+    {b.approvals.length >= 2 && <ApproveAll n={b.approvals.length} />}
     {!plan && b.approvals.length === 0 && <p><small>{T('nothing')}</small></p>}
     {plan && <Decide kind="plan" title={T('planP') + b.plan!.title} />}
     {b.approvals.map(a => <Decide key={a.id} kind="approval" id={a.id} title={a.title} extra={[a.risk, a.reason].filter(Boolean).join(' · ')} />)}

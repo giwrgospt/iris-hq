@@ -10,7 +10,7 @@ import type {Lang,Board,LogEvent,MobileStatus,Project} from '../contracts'
 
 export type MobileExec=(cmd:string,args:string[])=>Promise<{stdout:string}>
 export type MobileState={get():Promise<{activeProject:string|null;projects:Project[]}>;getProject(slug:string):Promise<Board|null>;getRecentEvents(limit?:number):Promise<LogEvent[]>}
-export type MobileActions={decidePlan(p:string,d:'approve'|'reject'|'changes',n:string):Promise<{ok:boolean;error?:string}>;decideApproval(p:string,id:string,d:'approve'|'reject'|'discuss',n:string):Promise<{ok:boolean;error?:string}>}
+export type MobileActions={decidePlan(p:string,d:'approve'|'reject'|'changes',n:string):Promise<{ok:boolean;error?:string}>;decideApproval(p:string,id:string,d:'approve'|'reject'|'discuss',n:string):Promise<{ok:boolean;error?:string}>;approveAllApprovals(p:string,n:string):Promise<{ok:boolean;count?:number;error?:string}>}
 export type MobileOpts={getLang?:()=>Lang;stateDir:string;staticDir:string;state:MobileState;actions:MobileActions;inject(text:string):Promise<{injected:boolean;reason?:string}>;exec?:MobileExec;platform?:NodeJS.Platform;env?:NodeJS.ProcessEnv;now?:()=>number;startPi?():Promise<{ok:boolean;error?:string}>;update?:{check():Promise<{current:string;available:string|null}>;install():Promise<{ok:boolean;error?:string}>;piBusy():Promise<boolean>};piStatus?():Promise<{attached:boolean;running:boolean}>;voice?:{get():{enabled:boolean;running:boolean};set(enabled:boolean):Promise<{enabled:boolean;running:boolean}>}}
 type Cfg={enabled:boolean;port:number;token:string}
 // writeJson redacts keys named "token"; the pairing token must be stored verbatim, so write atomically here.
@@ -71,6 +71,10 @@ export function createMobile(opts:MobileOpts){
   if(method==='GET'&&path==='/api/replies')return send(res,200,await replies())
   if(method==='POST'&&path==='/api/decide'){
    const b=await body(req),kind=b.kind,decision=b.decision,note=b.note===undefined?'':b.note
+   if(kind==='all-approvals'){if(decision!=='approve'||typeof note!=='string'||note.length>500||b.id!==undefined)return send(res,400,{ok:false,error:'Invalid request'})
+    const proj=await active();if(!proj)return send(res,200,{ok:false,error:'No active project'})
+    const r=await opts.actions.approveAllApprovals(proj,oneLine(note)||ms().note)
+    return send(res,200,{ok:!!r?.ok,count:r?.count??0,...(r?.error?{error:oneLine(String(r.error))}:{})})}
    if((kind!=='plan'&&kind!=='approval')||(decision!=='approve'&&decision!=='changes'&&decision!=='reject')||typeof note!=='string'||note.length>500||(kind==='approval'&&(typeof b.id!=='string'||!b.id||b.id.length>100)))return send(res,400,{ok:false,error:'Invalid request'})
    const proj=await active();if(!proj)return send(res,200,{ok:false,error:'No active project'})
    const n=oneLine(note)||ms().note

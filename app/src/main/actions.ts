@@ -89,5 +89,11 @@ export function createActions(state:State, tty:Terminals, workRoot:string){
  const decideApproval=async(slug:string,id:string,decision:Decision,note:string)=>{if(!['approve','reject','discuss'].includes(decision))return {ok:false,error:'invalid_decision'};if(!(await state.registry()).some(x=>x.slug===slug))return {ok:false,error:'unknown_project'};
   let title='';await lockedUpdateJson<Approval[]|{approvals:Approval[]}>(state.projectFile(slug,'approvals'),old=>{const rows=Array.isArray(old)?old:old.approvals;const item=rows.find(x=>x.id===id&&x.status==='pending');if(!item)return;title=item.title;const status:Approval['status']=decision==='approve'?'approved':decision==='reject'?'rejected':'discussed';const changed=rows.map(x=>x===item?{...x,status,note:oneLine(note),decidedAt:new Date().toISOString()}:x);return Array.isArray(old)?changed:{approvals:changed}},[])
   return title?{ok:true,...await tty.inject(oneLine(`${card.appName} approval ${decision}: ${title}. ${note}`))}:{ok:false,error:'no_pending_approval'}}
- return {list,load,add,newProject,decidePlan,decideApproval}
+ const approveAllApprovals=async(slug:string,note:string)=>{if(!(await state.registry()).some(x=>x.slug===slug))return {ok:false,error:'unknown_project',count:0}
+  const titles:string[]=[];await lockedUpdateJson<Approval[]|{approvals:Approval[]}>(state.projectFile(slug,'approvals'),old=>{const rows=Array.isArray(old)?old:old.approvals;if(!rows.some(x=>x.status==='pending'))return;const decidedAt=new Date().toISOString();const changed=rows.map(x=>{if(x.status!=='pending')return x;titles.push(x.title);return {...x,status:'approved' as const,note:oneLine(note),decidedAt}});return Array.isArray(old)?changed:{approvals:changed}},[])
+  const n=titles.length;if(!n)return {ok:false,error:'no_pending_approval',count:0}
+  let shown:string[]=[],len=0;for(const t of titles){if(len+t.length+3>1500)break;shown.push(t);len+=t.length+3}
+  const list=shown.join(' | ')+(shown.length<n?` | +${n-shown.length} more`:'')
+  return {ok:true,count:n,...await tty.inject(oneLine(`${card.appName} approvals approve (${n}): ${list}. ${note}`))}}
+ return {list,load,add,newProject,decidePlan,decideApproval,approveAllApprovals}
 }
