@@ -244,7 +244,7 @@ describe('backupOnce', () => {
     // called backupOnce today. We test the observable behavior either way.
     await backupOnce(satoru)
     
-    const today = new Date().toISOString().slice(0, 10)
+    const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` // local day, as backup.ts uses
     const backupPath = join(satoru, 'backups', today)
     
     const remaining = (await readdir(backupsPath, { withFileTypes: true }))
