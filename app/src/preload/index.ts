@@ -15,6 +15,9 @@ const api:API={
  mobile:{get:call('mobile:get'),set:(enabled:boolean)=>call('mobile:set')(enabled),rotateKey:call('mobile:rotateKey')},
  voice:{
   onEvent:listen('voice:event'),
+  getEnabled:call('voice:getEnabled'),
+  setEnabled:(on:boolean)=>call('voice:setEnabled')(on),
+  onEnabled:listen('voice:enabled'),
   startListening:call('voice:startListening'),
   stopListening:call('voice:stopListening'),
   setMode:(mode:VoiceMode)=>call('voice:setMode')(mode),

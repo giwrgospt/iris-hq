@@ -217,7 +217,7 @@ async function start(){
  // Voice on/off (saves RAM), persisted in voice.json; default on. Reads `voice` lazily: the manager is created further down.
  const voiceFile=join(stateDir,'voice.json');let voiceEnabled=true
  try{const j=JSON.parse(readFileSync(voiceFile,'utf8'));if(typeof j?.enabled==='boolean')voiceEnabled=j.enabled}catch{/* missing/invalid -> on */}
- async function setVoiceEnabled(on:boolean){voiceEnabled=on;await writeJson(voiceFile,{enabled:on}).catch(()=>{});if(on)voice?.start();else voice?.stop();tray?.setContextMenu(trayMenu());return{enabled:voiceEnabled,running:!!voice?.isRunning()}}
+ async function setVoiceEnabled(on:boolean){voiceEnabled=on;await writeJson(voiceFile,{enabled:on}).catch(()=>{});if(on)voice?.start();else voice?.stop();tray?.setContextMenu(trayMenu());const st={enabled:voiceEnabled,running:!!voice?.isRunning()};windowSend('voice:enabled',st);return st}
  voiceToggle={get:()=>voiceEnabled,set:setVoiceEnabled}
  const remote=createRemote({getLang:()=>prefs.lang,stateDir,openUrl:async()=>{const u=(await mobile?.status())?.pairUrl;return u?u.split('#')[0]:null}});void remote.init().catch(()=>{});
  const mobileInst=mobile=createMobile({getLang:()=>prefs.lang,update:{check:async()=>{const r=await checkUpdate();return{current:r.current,available:r.available}},install:()=>installUpdate({skipConfirm:true}),piBusy:()=>piBusy()},stateDir,staticDir:join(here,'../renderer'),state,actions:actions as never,inject:t=>tty.inject(t),
@@ -346,6 +346,7 @@ async function start(){
   return {ok:r.ok,text:r.ok?`Το αίτημα «${pending.title}» ${decision==='changes'?'σημειώθηκε για συζήτηση':label}.`:'Δεν μπόρεσα να καταγράψω την απόφαση.'}
  }
  function onVoiceEvent(event:VoiceEvent){
+  if(event.type==='ready')windowSend('voice:enabled',{enabled:voiceEnabled,running:!!voice?.isRunning()})
   windowSend('voice:event',event)
   if(event.type!=='intent')return
   const intent=event.payload
@@ -371,6 +372,8 @@ async function start(){
  voice=createVoiceManager(irisVoicePath,onVoiceEvent,()=>prefs.lang)
  if(voiceEnabled)voice.start()
  const vm=voice
+ handler('voice:getEnabled',()=>({enabled:voiceEnabled,running:!!vm.isRunning()}))
+ handler('voice:setEnabled',(_e,on)=>{if(typeof on!=='boolean')throw Error('Invalid voice setting');return setVoiceEnabled(on)})
  handler('voice:startListening',()=>vm.startListening())
  handler('voice:stopListening',()=>vm.stopListening())
  handler('voice:setMode',(_e,mode)=>{if(mode!=='accurate'&&mode!=='fast')throw Error('Invalid mode');return vm.setMode(mode)})

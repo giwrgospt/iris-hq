@@ -46,6 +46,7 @@ export type LogCursor = {ts:string;file:string;line:number}
 export type LogQuery = {limit?:number;after?:LogCursor;project?:string;agent?:string;type?:string}
 export type TerminalStatus={attached:boolean;piRunning:boolean;pid?:number}
 export type ActionResult={ok:boolean;error?:string;injected?:boolean;conflicts?:string[];project?:Project}
+export type VoiceEnabled = {enabled:boolean;running:boolean}
 export type VoiceMode = 'accurate' | 'fast'
 
 export type VoiceDevice = { selector: string; name: string; hostapi: string; default: boolean }
@@ -198,7 +199,7 @@ export interface API {
  timeline:{query(filter:LogQuery):Promise<{events:LogEvent[];next:LogCursor|null}>}
  globalExtension:{status():Promise<{path:string;installed:boolean;source:string|null}>;set(enabled:boolean):Promise<ActionResult>}
   agentModels:{list():Promise<{ok:boolean;agents:AgentModelInfo[];error?:string}>;models():Promise<{ok:boolean;models:string[];error?:string}>;set(name:string,model:string|null,thinking:ThinkingLevel|null):Promise<ActionResult>}
- voice:{onEvent(fn:(event:VoiceEvent)=>void):()=>void;startListening():Promise<void>;stopListening():Promise<void>;setMode(mode:VoiceMode):Promise<void>;setConfig(config:Partial<VoiceConfig>):Promise<VoiceConfig>;injectText(text:string):Promise<void>;speak(text:string):Promise<void>;stopSpeaking():Promise<void>;getStatus():Promise<VoiceStatus>;getState():Promise<VoiceState>;getAnnounce():Promise<boolean>;setAnnounce(on:boolean):Promise<boolean>;getChat():Promise<boolean>;setChat(on:boolean):Promise<boolean>;listTimers():Promise<{timers:TimerInfo[]}>;cancelTimer(id:number):Promise<{ok:boolean}>;listDevices():Promise<VoiceDevice[]>}
+ voice:{getEnabled():Promise<VoiceEnabled>;setEnabled(on:boolean):Promise<VoiceEnabled>;onEnabled(fn:(s:VoiceEnabled)=>void):()=>void;onEvent(fn:(event:VoiceEvent)=>void):()=>void;startListening():Promise<void>;stopListening():Promise<void>;setMode(mode:VoiceMode):Promise<void>;setConfig(config:Partial<VoiceConfig>):Promise<VoiceConfig>;injectText(text:string):Promise<void>;speak(text:string):Promise<void>;stopSpeaking():Promise<void>;getStatus():Promise<VoiceStatus>;getState():Promise<VoiceState>;getAnnounce():Promise<boolean>;setAnnounce(on:boolean):Promise<boolean>;getChat():Promise<boolean>;setChat(on:boolean):Promise<boolean>;listTimers():Promise<{timers:TimerInfo[]}>;cancelTimer(id:number):Promise<{ok:boolean}>;listDevices():Promise<VoiceDevice[]>}
  agent:{install(choice:AgentChoice):Promise<{ok:boolean;error?:string}>}
  prefs:{get():Promise<Prefs>;set(patch:Partial<Prefs>):Promise<Prefs>;onChange(fn:(p:Prefs)=>void):()=>void}
  feedback:{list():Promise<FeedbackItem[]>;decide(decision:FeedbackDecision):Promise<FeedbackDecideResult>;add(paste:FeedbackPaste):Promise<FeedbackAddResult>}
