@@ -1,6 +1,6 @@
 {
   "name": "iris-hq-desktop",
-  "version": "0.2.70",
+  "version": "0.2.71",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -42,6 +42,7 @@
   },
   "overrides": {
     "cross-spawn": "7.1.1",
-    "tar": "8.0.2"
+    "tar": "8.0.2",
+    "node-gyp": "13.2.0"
   }
 }
