@@ -199,21 +199,23 @@ Python config stays in `iris-voice/config.json`. Electron reads/writes it via IP
 
 ## Testing Checklist
 
-- [ ] Python bridge starts and emits `ready` event
-- [ ] Electron spawns subprocess, communicates via JSON lines
-- [ ] VoicePanel shows listening indicator (mic on/off)
-- [ ] Transcript appears in VoicePanel as partial → final
-- [ ] Intent routing works: speak, terminal, windows, web, timer, reminder, note, volume
-- [ ] Terminal intent pastes into embedded Pi terminal
-- [ ] TTS status shows in VoicePanel
-- [ ] Settings modal updates config.json
-- [ ] Graceful shutdown on Electron quit
-- [ ] Single instance lock respected (already in Python)
+**Reviewed against code: ticked items are implemented in the referenced files. This is a code review, not a live end-to-end test.**
+
+- [x] Python bridge starts and emits `ready` event — iris_ipc_bridge.py, voice.ts:35,88
+- [x] Electron spawns subprocess, communicates via JSON lines — voice.ts:1,50,60
+- [x] VoicePanel shows listening indicator (mic on/off) — VoicePanel.tsx:14,99
+- [x] Transcript appears in VoicePanel as partial → final — iris_ipc_bridge.py:175+
+- [x] Intent routing works: speak, terminal, windows, web, timer, reminder, note, volume — iris_ipc_bridge.py:488+
+- [x] Terminal intent pastes into embedded Pi terminal — iris_ipc_bridge.py:357,528
+- [x] TTS status shows in VoicePanel — voice.ts:88, VoicePanel.tsx:26,148
+- [x] Settings modal updates config.json — VoicePanel.tsx:42,44
+- [x] Graceful shutdown on Electron quit — voice.ts:110
+- [x] Single instance lock respected (already in Python) — iris_voice_toggle.py:106,581
 
 ## Rollout
 
-1. Implement Python IPC bridge
-2. Implement Electron voice manager
-3. Add VoicePanel to renderer (initially hidden behind flag)
-4. Test with `--dev` flag
+1. ✓ Python IPC bridge implemented
+2. ✓ Electron voice manager implemented
+3. ✓ VoicePanel added to renderer (Voice tab)
+4. Live end-to-end test: not recorded
 5. Enable by default once stable
