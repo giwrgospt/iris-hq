@@ -28,7 +28,7 @@ Iris HQ contacts the following hosts:
 
 - **https://api.github.com** – GitHub REST API to fetch release metadata and check for updates. Requests include repository name, release tags, asset list, and SHA256 checksums. No authentication required. Asset downloads also use API endpoints with `Accept: application/octet-stream` header.
 
-- **https://ntfy.sh** – Optional push notification service for plan approvals and decisions on mobile devices. Only contacted if you enable **Settings → Phone → Notifications** (off by default). Notifications contain approval title and your randomly-generated subscription topic (treated as a secret).
+- **https://ntfy.sh** – Optional push notification service for plan approvals on mobile devices. Only contacted if you enable **Settings → Phone → Notifications** (off by default). Notifications contain approval title and your randomly-generated subscription topic (treated as a secret). Approvals and rejections happen on the phone page or desktop only; the notification itself cannot approve anything.
 
 - **https://www.reddit.com, https://x.com, https://www.linkedin.com, https://dev.to** – Contacted only when you connect that account (**Accounts → Connect**) or use the optional social/feedback scripts for that platform (e.g. `oauth.reddit.com`, the dev.to API). Login happens in a browser you control.
 

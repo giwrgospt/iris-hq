@@ -35,7 +35,7 @@ Via the ntfy service:
 2. Tap **+** and paste the **«Subscription link»** from the phone page (or just the topic)
 3. Tap **«Test notification»** to verify
 
-When a plan awaits approval, your phone receives a notification with **Approve** / **Reject** buttons. Tap to decide instantly.
+When a plan awaits approval, your phone receives a notification with the approval title and an **Open** button (if the phone page is set up). Approving or rejecting happens on the phone page or desktop only.
 
 ## Security
 
@@ -56,8 +56,9 @@ When a plan awaits approval, your phone receives a notification with **Approve**
 - HQ generates two random topics (24-character base64url strings) on first run
 - Topics are stored locally on your PC (never in the repo)
 - The subscription link is `https://ntfy.sh/{topic}` — keep it secret
-- HQ connects outbound-only to ntfy.sh to listen for responses
+- HQ connects outbound-only to ntfy.sh to send notifications only; it no longer listens for responses
 - Single-use approval codes expire after 24 hours
+- The notification cannot approve or reject; a leaked topic only exposes approval titles
 
 **If you use a custom ntfy server**: That server will see all notification titles (approval descriptions).
 
@@ -68,7 +69,7 @@ If you want to run your own ntfy server:
 2. Change the `"server"` field (e.g., `"https://ntfy.example.com"`)
 3. Restart HQ
 
-The `notifyTopic` and `replyTopic` are created automatically the first time the feature is enabled. ⚠️ That custom server will see all approval titles.
+The `notifyTopic` is created automatically the first time the feature is enabled. ⚠️ That custom server will see all approval titles.
 
 ## Troubleshooting
 

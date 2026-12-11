@@ -218,7 +218,7 @@ async function start(){
  try{const j=JSON.parse(readFileSync(voiceFile,'utf8'));if(typeof j?.enabled==='boolean')voiceEnabled=j.enabled}catch{/* missing/invalid -> on */}
  async function setVoiceEnabled(on:boolean){voiceEnabled=on;await writeJson(voiceFile,{enabled:on}).catch(()=>{});if(on)voice?.start();else voice?.stop();tray?.setContextMenu(trayMenu());return{enabled:voiceEnabled,running:!!voice?.isRunning()}}
  voiceToggle={get:()=>voiceEnabled,set:setVoiceEnabled}
- const remote=createRemote({getLang:()=>prefs.lang,stateDir,actions:actions as never,openUrl:async()=>{const u=(await mobile?.status())?.pairUrl;return u?u.split('#')[0]:null},currentPlanKey:async p=>{const pl=(await state.getProject(p))?.plan;return pl?.status==='awaiting-approval'?pl.title:null}});app.on('before-quit',()=>remote.stop());void remote.init().catch(()=>{});
+ const remote=createRemote({getLang:()=>prefs.lang,stateDir,openUrl:async()=>{const u=(await mobile?.status())?.pairUrl;return u?u.split('#')[0]:null}});void remote.init().catch(()=>{});
  const mobileInst=mobile=createMobile({getLang:()=>prefs.lang,update:{check:async()=>{const r=await checkUpdate();return{current:r.current,available:r.available}},install:()=>installUpdate({skipConfirm:true}),piBusy:()=>piBusy()},stateDir,staticDir:join(here,'../renderer'),state,actions:actions as never,inject:t=>tty.inject(t),
   startPi:async()=>{const ok=await ensurePi();return ok?{ok:true}:{ok:false,error:(await tty.status()).attached?L('piNotStarted'):L('noTerminal')}},
   piStatus:async()=>{const s=await tty.status();return{attached:s.attached,running:s.piRunning}},

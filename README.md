@@ -67,10 +67,10 @@ The installer is saved in `release/`.
 
 Optional, off by default. Two separate features, both set up from **Settings → Phone**:
 
-- **Notifications (ntfy):** plan approvals arrive on your phone with Approve / Reject buttons. Needs the free ntfy app.
+- **Notifications (ntfy):** plan approvals arrive on your phone. Needs the free ntfy app. See [docs/mobile.md](docs/mobile.md) for details.
 - **Phone page (Tailscale):** a small HQ page on your phone with the board, approvals and messages to Pi. Needs your own Tailscale account on the PC and the phone.
 
-Keys are created randomly on your PC the first time and stored only there (never in the repo). Treat the pairing link as a password: it lets the phone type into the Pi terminal. Notifications go through the public ntfy.sh by default, so anyone who learns your topic can read their titles. Setup and security details: [docs/mobile.md](docs/mobile.md).
+Keys are created randomly on your PC the first time and stored only there (never in the repo). Treat the pairing link as a password: it lets the phone type into the Pi terminal. Notifications go through the public ntfy.sh by default, so anyone who learns your topic can read their titles. The notification itself cannot approve anything, so a leaked topic only exposes approval titles. Setup and security details: [docs/mobile.md](docs/mobile.md).
 
 ## Limitations
 
