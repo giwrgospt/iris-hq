@@ -13,6 +13,7 @@ import {lazy,Suspense} from 'react'
 // Feedback is optional (absent on public builds): resolved at build time, tab hidden when missing.
 const feedbackMod=import.meta.glob('./screens/Feedback.tsx'),feedbackLoader=Object.values(feedbackMod)[0],Feedback=feedbackLoader?lazy(feedbackLoader as ()=>Promise<{default:React.ComponentType}>):null
 import ErrorBoundary from './components/ErrorBoundary'
+import AgentModels from './components/AgentModels'
 import About from './components/About'
 import Onboarding,{InstallBlock} from './components/Onboarding'
 import {INSTALL_COMMANDS} from '../../contracts'
@@ -79,7 +80,7 @@ function App(){const {t,prefs}=useLang();const {board,projects,active,events,liv
     {tab==='Office'&&<Office key={active??'none'} project={board} liveSession={liveSession} events={events} sweep={sweep}/>}
     {tab==='Projects'&&<Projects status={status} active={active} onNotice={flash}/>}{tab==='Tasks'&&<Tasks board={board}/>}
     {tab==='Decisions'&&<Decisions board={board} onPlan={()=>setDecision('plan')} onApproval={a=>setDecision(a.id)} notice={flash}/>}
-    {tab==='Brief'&&<Brief board={board} onPlan={()=>setDecision('plan')}/>}{tab==='Timeline'&&<Timeline projects={projects}/>}{tab==='Feedback'&&Feedback&&<Suspense fallback={null}><Feedback/></Suspense>}{tab==='Settings'&&<ExtensionSettings/>}
+    {tab==='Brief'&&<Brief board={board} onPlan={()=>setDecision('plan')}/>}{tab==='Timeline'&&<Timeline projects={projects}/>}{tab==='Feedback'&&Feedback&&<Suspense fallback={null}><Feedback/></Suspense>}{tab==='Settings'&&<><ExtensionSettings/><div className="view"><AgentModels/></div></>}
     {tab==='Voice'&&<VoicePanel/>}
    </div></ErrorBoundary>
    <Terminal onStatus={setStatus}/></div>

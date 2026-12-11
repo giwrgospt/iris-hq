@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type {API, AgentChoice, VoiceMode, VoiceConfig, FeedbackDecision, FeedbackPaste} from '../contracts'
+import type {API, AgentChoice, VoiceMode, VoiceConfig, FeedbackDecision, FeedbackPaste, ThinkingLevel} from '../contracts'
 const call=(name:string)=>(...args:unknown[])=>ipcRenderer.invoke(name,...args)
 const listen=<T>(name:string)=>(fn:(v:T)=>void)=>{const listener=(_event:unknown,value:T)=>fn(value);ipcRenderer.on(name,listener);return ()=>{ipcRenderer.removeListener(name,listener)}}
 const api:API={
@@ -10,6 +10,7 @@ const api:API={
  projects:{list:call('projects:list'),load:call('projects:load'),add:call('projects:add'),new:call('projects:new')},
  decisions:{decidePlan:call('decisions:decidePlan'),decideApproval:call('decisions:decideApproval'),approveAll:call('decisions:approveAll')},
  timeline:{query:call('timeline:query')},globalExtension:{status:call('extension:status'),set:call('extension:set')},
+ agentModels:{list:call('agentModels:list'),models:call('agentModels:models'),set:(name:string,model:string|null,thinking:ThinkingLevel|null)=>call('agentModels:set')(name,model,thinking)},
  remote:{get:call('remote:get'),set:(enabled:boolean)=>call('remote:set')(enabled),test:call('remote:test')},
  mobile:{get:call('mobile:get'),set:(enabled:boolean)=>call('mobile:set')(enabled),rotateKey:call('mobile:rotateKey')},
  voice:{

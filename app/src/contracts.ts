@@ -12,6 +12,10 @@ export const TUNE_MODES:readonly TuneMode[]=['weekly','on-error','manual']
 export const DEFAULT_TUNE:Prefs['tune']={mode:'weekly',day:1,hour:10}
 export const LANGS:readonly Lang[]=['el','en']
 export const AGENTS:readonly AgentChoice[]=['pi','claude-code','hermes','other']
+export const THINKING_LEVELS=['off','minimal','low','medium','high','xhigh'] as const
+export type ThinkingLevel=typeof THINKING_LEVELS[number]
+export const isThinkingLevel=(x:unknown):x is ThinkingLevel=>typeof x==='string'&&(THINKING_LEVELS as readonly string[]).includes(x)
+export type AgentModelInfo={name:string;model:string|null;thinking:ThinkingLevel|null}
 // Official install command per agent; the main process picks from this map, the renderer only sends the choice.
 export const INSTALL_COMMANDS:Readonly<Record<AgentChoice,string|null>>={pi:'npm install -g @earendil-works/pi-coding-agent','claude-code':'npm install -g @anthropic-ai/claude-code',hermes:null,other:null}
 export function cleanPrefsPatch(v:unknown):PrefsPatch{
@@ -190,6 +194,7 @@ export interface API {
  mobile:{get():Promise<MobileStatus>;set(enabled:boolean):Promise<MobileStatus>;rotateKey():Promise<MobileStatus>}
  timeline:{query(filter:LogQuery):Promise<{events:LogEvent[];next:LogCursor|null}>}
  globalExtension:{status():Promise<{path:string;installed:boolean;source:string|null}>;set(enabled:boolean):Promise<ActionResult>}
+  agentModels:{list():Promise<{ok:boolean;agents:AgentModelInfo[];error?:string}>;models():Promise<{ok:boolean;models:string[];error?:string}>;set(name:string,model:string|null,thinking:ThinkingLevel|null):Promise<ActionResult>}
  voice:{onEvent(fn:(event:VoiceEvent)=>void):()=>void;startListening():Promise<void>;stopListening():Promise<void>;setMode(mode:VoiceMode):Promise<void>;setConfig(config:Partial<VoiceConfig>):Promise<VoiceConfig>;injectText(text:string):Promise<void>;speak(text:string):Promise<void>;stopSpeaking():Promise<void>;getStatus():Promise<VoiceStatus>;getState():Promise<VoiceState>;getAnnounce():Promise<boolean>;setAnnounce(on:boolean):Promise<boolean>;getChat():Promise<boolean>;setChat(on:boolean):Promise<boolean>;listTimers():Promise<{timers:TimerInfo[]}>;cancelTimer(id:number):Promise<{ok:boolean}>;listDevices():Promise<VoiceDevice[]>}
  agent:{install(choice:AgentChoice):Promise<{ok:boolean;error?:string}>}
  prefs:{get():Promise<Prefs>;set(patch:Partial<Prefs>):Promise<Prefs>;onChange(fn:(p:Prefs)=>void):()=>void}

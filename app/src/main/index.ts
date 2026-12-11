@@ -24,6 +24,7 @@ import {showToast} from './toast'
 import {spawn} from 'node:child_process'
 import {writeJson} from '../../../hooks/state-lib.mjs'
 import {AGENTS,INSTALL_COMMANDS,cleanPrefsPatch,DEFAULT_TUNE,LANGS,type Decision,type Lang,type LogQuery,type Prefs,type VoiceEvent} from '../contracts'
+import {listAgents,setAgent,loadModels} from './agent-models'
 import * as crashlog from './crashlog'
 import {createRemote} from './remote'
 import {createMobile} from './mobile'
@@ -320,6 +321,10 @@ async function start(){
  handler('coordinates:save',async(e,d)=>{if(app.isPackaged||!validateCoordinates(d))throw Error('Invalid coordinates');const p=(await dialog.showSaveDialog(logs.get(e.sender.id)!,{defaultPath:pickerPath,filters:[{name:'Coordinates',extensions:['json']}]})).filePath;if(!p)return null;const parent=await realpath(dirname(p));if(!within(location,parent)||!p.endsWith('.json'))throw Error('Save inside the workspace');await writeJson(p,d);return p})
  const extensionPath=join(process.env.PI_CODING_AGENT_DIR||join(homedir(),'.pi','agent'),'extensions','iris-hq.ts'), tag='// Managed by Iris HQ desktop: do not edit\n'
  const extensionSource=async()=>tag+(await readFile(join(support,'.pi/extensions/iris-hq.ts'),'utf8')).replace('const HOOK_OVERRIDE: string | undefined = undefined',`const HOOK_OVERRIDE: string | undefined = ${JSON.stringify(join(support,'hooks/telemetry.mjs'))}`)
+ const agentRoot=async()=>{const p=await state.get();const c=p.projects.find(x=>x.slug===p.activeProject)?.path;if(!c)return null;const real=await realpath(c).catch(()=>null);return real&&within(location,real)?real:null}
+ handler('agentModels:list',async()=>{const r=await agentRoot();return r?{ok:true,agents:await listAgents(r)}:{ok:false,agents:[],error:'No active project'}})
+ handler('agentModels:models',()=>loadModels())
+ handler('agentModels:set',async(_e,n,m,th)=>{const r=await agentRoot();if(!r)return{ok:false,error:'No active project'};if(typeof n!=='string'||n.length>41||(m!==null&&(typeof m!=='string'||m.length>200))||(th!==null&&typeof th!=='string'))return{ok:false,error:'Invalid input'};const k=await loadModels();return setAgent(r,n,m,th,k.models)})
  handler('extension:status',async()=>{const prev=await readFile(extensionPath,'utf8').catch(()=>null);return {path:extensionPath,installed:!!prev?.startsWith(tag),source:await extensionSource()}})
  handler('extension:set',async(e,enabled)=>{if(typeof enabled!=='boolean')throw Error('Invalid extension action');const old=await readFile(extensionPath,'utf8').catch(()=>null);if(old&&!old.startsWith(tag))return {ok:false,error:'Existing unmanaged extension preserved'};if(!!old===enabled)return {ok:true};const target=await realpath(dirname(extensionPath)).catch(()=>null);if(!target||!within(location,target))return {ok:false,error:'Global extension location is outside the allowed workspace'};
   const confirm=await dialog.showMessageBox(logs.get(e.sender.id)!,{type:'warning',buttons:[L('extCancel'),enabled?L('extInstall'):L('extRemove')],defaultId:0,cancelId:0,message:enabled?L('extInstallQ'):L('extRemoveQ'),detail:extensionPath});if(confirm.response!==1)return {ok:false,error:'cancelled'};if(enabled)await writeFile(extensionPath,await extensionSource(),{flag:'wx'});else await unlink(extensionPath);return {ok:true}})

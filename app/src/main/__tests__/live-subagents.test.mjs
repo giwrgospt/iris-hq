@@ -1,7 +1,7 @@
 // Live subagent visualisation: any subagent type is mapped to a team member and recorded on a board,
 // even when no project is registered; the HQ terminal does not inherit npm/parent-Pi variables.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { receive, pickMember, LIVE } from '../../../../hooks/telemetry.mjs'
@@ -61,6 +61,14 @@ describe('live subagents without a registered project', () => {
     const ev = await events()
     expect(ev.find(e => e.type === 'spawn' && e.payload.runId === 'r1')).toMatchObject({ agent: first, project: LIVE, payload: { subagentType: 'general-purpose' } })
     expect(ev.find(e => e.type === 'done')).toMatchObject({ agent: first })
+  })
+
+  it('drops a spawn older than 6h whose done never arrived, so the member is not pinned to it', async () => {
+    await writeFile(join(dir, 'spawn-queue.json'), JSON.stringify([{ agent: 'grim', description: 't8 old task', subagentType: 'grim', ts: new Date(Date.now() - 7 * 3600000).toISOString(), project: LIVE, runId: 'old' }]))
+    await send('spawn', { agent: 'grim', runId: 'new', description: 'New task' })
+    await send('done', { agent: 'grim', runId: 'new', description: 'New task', status: 'completed' })
+    expect((await agents()).grim).toMatchObject({ state: 'completed', task: '' })
+    expect(JSON.parse(await readFile(join(dir, 'spawn-queue.json'), 'utf8'))).toEqual([])
   })
 })
 

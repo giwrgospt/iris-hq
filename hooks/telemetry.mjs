@@ -49,13 +49,15 @@ export async function receive(kind,input,{overrideDir,cardOverride}={}){
  if(project){
   const base=join(dir,'projects',project),agents=join(base,'agents.json'),queueFile=join(dir,'spawn-queue.json'),approvals=join(base,'approvals.json');
   await withFileLock(join(base,'telemetry'),async()=>{
-   let queue=await readJson(queueFile,[]);if(!Array.isArray(queue))queue=[];
+   // A spawn whose done never arrived (Pi closed mid-run) must not pin the agent forever: drop entries older than 6h.
+   const fresh=x=>!(now-Date.parse(x?.ts)>21600000);
+   let queue=await readJson(queueFile,[]);if(!Array.isArray(queue))queue=[];queue=queue.filter(fresh);
    if(kind==='spawn'||kind==='done'){const runId=short(p.runId,128);let matched=false;
     const mine=queue.filter(x=>x.project===project),prior=runId?mine.find(x=>x.runId===runId):null;
     agent=prior?.agent??pickMember(subagentType,card.team,new Set(mine.map(x=>x.agent)),runId,short(p.description));event.agent=agent;
     const why=subagentType&&subagentType!==agent?`${subagentType} · ${short(p.description)}`:short(p.description);
-    queue=await lockedUpdateJson(queueFile,old=>{const list=Array.isArray(old)?old:[];const match=list.findIndex(x=>x.agent===agent&&x.project===project&&(!runId||x.runId===runId));matched=match>=0;
-     if(kind==='spawn'&&!matched)return [...list,{agent,description:why,subagentType,ts,project,runId,sessionId}];if(kind==='done'&&matched)return list.filter((_,i)=>i!==match)},[]);
+    queue=await lockedUpdateJson(queueFile,old=>{const list=(Array.isArray(old)?old:[]).filter(fresh);const match=list.findIndex(x=>x.agent===agent&&x.project===project&&(!runId||x.runId===runId));matched=match>=0;
+     if(kind==='spawn'&&!matched)return [...list,{agent,description:why,subagentType,ts,project,runId,sessionId}];if(kind==='done'&&matched)return list.filter((_,i)=>i!==match);if(Array.isArray(old)&&list.length!==old.length)return list},[]);
     if(kind==='done'||!matched)await lockedUpdateJson(agents,old=>{const cur=old.agents?.[agent]??{state:'idle',since:ts};const next=queue.filter(x=>x.agent===agent&&x.project===project);
      if(kind==='spawn'&&at<Date.parse(cur.since)&&cur.state==='completed'&&!matched)return;
      const say=short(p.finalMessage,2000).slice(-120);const newest=next.at(-1);const active=kind==='spawn'||!!newest;
