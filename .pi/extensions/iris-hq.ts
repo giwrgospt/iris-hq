@@ -8,10 +8,16 @@ const HOOK_OVERRIDE: string | undefined = undefined
 const hook=HOOK_OVERRIDE??fileURLToPath(new URL('../../hooks/telemetry.mjs',import.meta.url))
 const defaultState=join(dirname(dirname(hook)),'.satoru')
 const clean=(value:unknown,n=2000)=>typeof value==='string'?value.slice(0,n):undefined
+const num=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:undefined
+function usageOf(u:unknown){if(!u||typeof u!=='object')return undefined;const r=u as Record<string,unknown>,o:Record<string,number>={}
+ for(const k of ['input','output','cacheRead','cacheWrite','totalTokens']){const v=num(r[k]);if(v!==undefined)o[k]=v}
+ const c=r.cost,cost=num(c&&typeof c==='object'?(c as Record<string,unknown>).total:c);if(cost!==undefined)o.cost=cost
+ return Object.keys(o).length?o:undefined}
+function sumUsage(list:(Record<string,number>|undefined)[]){const t:Record<string,number>={};for(const u of list)if(u)for(const[k,v]of Object.entries(u))t[k]=(t[k]??0)+v;return Object.keys(t).length?t:undefined}
 export default function(pi:ExtensionAPI){
  const g=globalThis as Record<symbol,unknown>;const K=Symbol.for('iris-hq.extension');if(g[K])return;g[K]=true
  pi.on('session_shutdown',()=>{g[K]=false})
- let info:{sessionId:string;cwd:string}|undefined, lastAssistantText='';const seen=new Set<string>();
+ let turnUsage:Record<string,number>|undefined;let info:{sessionId:string;cwd:string}|undefined, lastAssistantText='';const seen=new Set<string>();
  function send(event:string,data:Record<string,unknown>={},ctx?:ExtensionContext,flush=false){try{
   if(ctx)info={sessionId:ctx.sessionManager.getSessionId(),cwd:ctx.cwd};if(!info)return;
   if(!process.env.SATORU_DIR&&!existsSync(defaultState)&&!existsSync(join(homedir(),'.satoru')))return;
@@ -22,11 +28,11 @@ export default function(pi:ExtensionAPI){
  }catch{/* The adapter must never disrupt the Pi session. */}}
  pi.on('session_start',(_e,c)=>{seen.clear();lastAssistantText='';send('session_start',{},c)})
  pi.on('session_shutdown',async(_e,c)=>{await send('session_end',{},c,true);info=undefined})
- pi.on('before_agent_start',(_e,c)=>{lastAssistantText='';send('prompt',{},c)})
- pi.on('agent_end',e=>{const message=[...e.messages].reverse().find(x=>x.role==='assistant');if(message?.role==='assistant'&&Array.isArray(message.content))lastAssistantText=message.content.flatMap(p=>p.type==='text'?[p.text]:[]).join('\n').slice(-8000)})
- pi.on('agent_settled',(_e,c)=>{send('idle',{lastAssistantText},c);lastAssistantText=''})
+ pi.on('before_agent_start',(_e,c)=>{lastAssistantText='';turnUsage=undefined;send('prompt',{},c)})
+ pi.on('agent_end',e=>{try{turnUsage=sumUsage(e.messages.map(m=>m.role==='assistant'?usageOf((m as {usage?:unknown}).usage):undefined))}catch{};const message=[...e.messages].reverse().find(x=>x.role==='assistant');if(message?.role==='assistant'&&Array.isArray(message.content))lastAssistantText=message.content.flatMap(p=>p.type==='text'?[p.text]:[]).join('\n').slice(-8000)})
+ pi.on('agent_settled',(_e,c)=>{send('idle',{lastAssistantText,...(turnUsage?{usage:turnUsage}:{})},c);lastAssistantText='';turnUsage=undefined})
  pi.on('tool_result',(e,c)=>{if(e.isError)return;if(e.toolName==='write'||e.toolName==='edit'){const filePath=clean(e.input.path,500);if(filePath)send('file_touch',{filePath},c)}else if(e.toolName==='bash'){const command=clean(e.input.command,600);if(command)send('command',{command},c)}})
- for(const kind of ['created','started','completed','failed'])pi.events.on(`subagents:${kind}`, (value)=>{if(!value||typeof value!=='object')return;const p=value as Record<string,unknown>;const runId=clean(p.id,128), agent=clean(p.type,80),description=clean(p.description,300);if(kind==='started'||kind==='created'){if(runId&&seen.has(runId))return;if(runId)seen.add(runId);send('spawn',{runId,agent,description})}else{if(runId)seen.delete(runId);send('done',{runId,agent,description,finalMessage:clean(p.result),status:clean(p.status,80)})}})
+ for(const kind of ['created','started','completed','failed'])pi.events.on(`subagents:${kind}`, (value)=>{if(!value||typeof value!=='object')return;const p=value as Record<string,unknown>;const runId=clean(p.id,128), agent=clean(p.type,80),description=clean(p.description,300);if(kind==='started'||kind==='created'){if(runId&&seen.has(runId))return;if(runId)seen.add(runId);send('spawn',{runId,agent,description})}else{if(runId)seen.delete(runId);send('done',{runId,agent,description,finalMessage:clean(p.result),usage:usageOf(p.usage),status:clean(p.status,80)})}})
  // /think <level> (sent by Iris voice): Pi clamps the level to what the model supports.
  const LEVELS=['off','minimal','low','medium','high','xhigh','max'] as const
  pi.registerCommand('think',{description:'Set thinking level: off|minimal|low|medium|high|xhigh|max',handler:async(args,ctx)=>{try{

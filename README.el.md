@@ -6,7 +6,7 @@
 
 ## Τι είναι
 
-Το Iris HQ είναι μια **Windows εφαρμογή** που δουλεύει δίπλα στον Pi coding agent. Αντί για terminal logs, βλέπεις:
+Το Iris HQ δουλεύει σε **Windows, macOS (πειραματικό) και Linux (πειραματικό)** δίπλα στον Pi coding agent. Αντί για terminal logs, βλέπεις:
 
 - **Το γραφείο**: Pixel-art δωμάτια με κινούμενα μέλη της ομάδας
 - **Ζωντανή κίνηση**: Χαρακτήρες κινούνται καθώς οι agents εργάζονται
@@ -26,24 +26,30 @@
 - Αυτόματη φόρτωση project context
 - Ανάκαμψη από crashes με auto-reload
 - Καθημερινά backups config και registry
-- Ελληνικό voice input/output (πειραματικό, in progress)
+- Κόστος και tokens ανά agent στο Brief: εκτελέσεις, tokens και κόστος όπως τα αναφέρει το Pi, μαζί με σύνολο (εμφανίζονται από την επόμενη συνεδρία Pi που ξεκινά με το Launch pi· τα δωρεάν μοντέλα δείχνουν «—»· αποθηκεύονται μόνο αριθμοί στο usage.json του project, ποτέ περιεχόμενο μηνυμάτων)
+- Ελληνικό voice input/output (μόνο Windows, πειραματικό)
+- Υποστήριξη πολλών πλατφορμών (macOS και Linux πειραματικά)
 
 ## Δοκίμασέ το
 
 **Απαιτήσεις:**
-- Windows 10 ή 11
+- **Windows 10/11**, **macOS** (πειραματικό), ή **Linux** (πειραματικό)
 - Node.js 20+ (από [nodejs.org](https://nodejs.org))
 - **[Pi coding agent](https://pi.dev)** (απαραίτητο): `npm install -g @earendil-works/pi-coding-agent`
   - Αν χρησιμοποιείς Claude Code ή Hermes, το Pi μπορεί να τρέξει με Claude. Δες https://pi.dev για ρύθμιση.
 - Κλειδί model provider (OpenAI, Anthropic, NVIDIA κ.ά.; ρύθμιση ανά [pi.dev](https://pi.dev))
 
-**Βήματα:**
+**Εγκατάσταση:**
 
-1. Φτιάξε workspace folder: `%USERPROFILE%\ai-workspace` (ή όρισε `IRIS_HQ_WORKSPACE` σε άλλο φάκελο)
-2. Κατέβασε `Iris.HQ-<version>-x64.exe` από [GitHub Releases](../../releases)
-3. Τρέξε το installer; δημιουργεί desktop shortcut
-4. Κάνε κλικ το shortcut για να ξεκινήσεις
-5. Κάνε κλικ **Launch pi** στο terminal για να ξεκινήσεις; εγγράψε projects στο **Settings**
+- **Windows:** Κατέβασε `Iris.HQ-<version>-x64.exe` και τρέξε το installer
+- **macOS:** Κατέβασε το `.dmg` από [GitHub Releases](../../releases). Η εφαρμογή δεν είναι υπογεγραμμένη: δεξί κλικ → Open, ή τρέξε `xattr -dr com.apple.quarantine "/Applications/Iris HQ.app"`
+- **Linux:** Κατέβασε το `.AppImage` από [GitHub Releases](../../releases), τρέξε `chmod +x` και εκτέλεσέ το
+
+**Ρύθμιση:**
+
+1. Φτιάξε workspace folder: `%USERPROFILE%\ai-workspace` (Windows) ή `~/ai-workspace` (macOS/Linux), ή όρισε `IRIS_HQ_WORKSPACE`
+2. Ξεκίνησε την εφαρμογή
+3. Κάνε κλικ **Launch pi** για να αρχίσεις; εγγράψε projects στο **Settings**
 
 ## Βρήκες bug; Έχεις μια ιδέα;
 
@@ -74,10 +80,10 @@ cd app && npm run typecheck && npm test && npm run build && npm run build:app
 
 ## Περιορισμοί
 
-- **Μόνο Windows** (macOS και Linux δεν υποστηρίζονται)
-- **Φωνή είναι πειραματική** και δεν περιλαμβάνεται ακόμα στη δημόσια έκδοση (source σε `voice/`)
+- **Η υποστήριξη macOS και Linux είναι πειραματική**: Τα builds δεν είναι υπογεγραμμένα και δεν έχουν δοκιμαστεί από τον δημιουργό σε πραγματικό hardware. Οι ενημερώσεις είναι χειροκίνητες (ανοίξτε GitHub Releases για ενημέρωση).
+- **Φωνή μόνο Windows** (πειραματικό, δεν περιλαμβάνεται ακόμα στη δημόσια έκδοση· source σε `voice/`)
 - **Συνεδρίες από HQ terminal**: Agents εμφανίζονται μόνο σε συνεδρίες που ξεκινούν από το κουμπί **Launch pi** του HQ terminal
-- Το installer δεν είναι υπογεγραμμένο· το SmartScreen ενδέχεται να προειδοποιήσει κατά την πρώτη εκτέλεση
+- Το Windows installer δεν είναι υπογεγραμμένο· το SmartScreen ενδέχεται να προειδοποιήσει κατά την πρώτη εκτέλεση
 
 ## Άδεια
 

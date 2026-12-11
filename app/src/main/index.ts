@@ -261,17 +261,20 @@ async function start(){
  // Update: check both local releaseDir and GitHub cacheDir
  const releaseDir=join(location,'iris-hq','release'),cacheDir=join(app.getPath('userData'),'update-cache')
  const pickBoth=async()=>{const[localU,cacheU]=await Promise.all([findUpdate(releaseDir,app.getVersion(),process.resourcesPath,process.versions.electron).catch(()=>null),findUpdate(cacheDir,app.getVersion(),process.resourcesPath,process.versions.electron).catch(()=>null)]);const u=!localU?cacheU:!cacheU?localU:compareVersions(localU.version,cacheU.version)>0?localU:cacheU;return{u,cacheU}}
- const announceUpdate=async()=>{if(!app.isPackaged)return;const{u,cacheU}=await pickBoth();const v=u?.version??null;const ready=u===cacheU&&!!cacheU
+ const announceUpdate=async()=>{if(!app.isPackaged||process.platform!=='win32')return;const{u,cacheU}=await pickBoth();const v=u?.version??null;const ready=u===cacheU&&!!cacheU
   if(v!==updateVersion){updateVersion=v;tray?.setContextMenu(trayMenu());if(v){windowSend('update:available',{version:v});if(ready)windowSend('update:ready',{version:v})}}}
- let updateTimer:ReturnType<typeof setTimeout>|null=null,syncRunning=false
- const runGitHubSync=async()=>{if(syncRunning||!app.isPackaged||!__UPDATE_REPO__)return;syncRunning=true;try{const r=await syncFromGitHub(__UPDATE_REPO__,cacheDir,app.getVersion(),process.resourcesPath,process.versions.electron);if(r){updateVersion=r.version;tray?.setContextMenu(trayMenu());windowSend('update:available',{version:r.version});windowSend('update:ready',{version:r.version})}}catch{}finally{syncRunning=false}}
+ let updateTimer:ReturnType<typeof setTimeout>|null=null,syncRunning=false,updateUrl:string|null=null
+ const runGitHubSync=async()=>{if(syncRunning||!app.isPackaged||!__UPDATE_REPO__)return;syncRunning=true;try{const r=await syncFromGitHub(__UPDATE_REPO__,cacheDir,app.getVersion(),process.resourcesPath,process.versions.electron);if(r){updateVersion=r.version;updateUrl=r.url??null;tray?.setContextMenu(trayMenu());windowSend('update:available',{version:r.version});windowSend('update:ready',{version:r.version})}}catch{}finally{syncRunning=false}}
  try{watch(releaseDir,()=>{if(updateTimer)clearTimeout(updateTimer);updateTimer=setTimeout(()=>void announceUpdate(),2500)})}catch{/* no build folder */}
  // Delete old token file on startup (packaged only)
  if(app.isPackaged)void unlink(join(app.getPath('userData'),'update-token.bin')).catch(()=>{})
  void announceUpdate();if(app.isPackaged)setTimeout(()=>void runGitHubSync(),20000);if(app.isPackaged)setInterval(()=>void runGitHubSync(),14400000)
- async function checkUpdate(){if(!app.isPackaged)return{current:app.getVersion(),available:null,ready:false};const{u,cacheU}=await pickBoth();return{current:app.getVersion(),available:u?.version??null,ready:u===cacheU&&!!cacheU}}
+ async function checkUpdate(){if(!app.isPackaged)return{current:app.getVersion(),available:null,ready:false};if(process.platform!=='win32')return{current:app.getVersion(),available:updateVersion,ready:false};const{u,cacheU}=await pickBoth();return{current:app.getVersion(),available:u?.version??null,ready:u===cacheU&&!!cacheU}}
  handler('app:checkUpdate',()=>checkUpdate())
- async function installUpdate(opts?:{skipConfirm?:boolean}):Promise<{ok:boolean;error?:string}>{if(!app.isPackaged)return {ok:false,error:'not_installed'};const{u}=await pickBoth();if(!u)return {ok:false,error:'no_update'}
+ async function installUpdate(opts?:{skipConfirm?:boolean}):Promise<{ok:boolean;error?:string}>{if(!app.isPackaged)return {ok:false,error:'not_installed'}
+  // macOS/Linux: no patches or .exe installers; open the GitHub release page instead.
+  if(process.platform!=='win32'){const url=updateUrl;if(!url||!__UPDATE_REPO__||!url.startsWith(`https://github.com/${__UPDATE_REPO__.trim()}/releases/`))return {ok:false,error:'no_update'};await shell.openExternal(url);return {ok:true}}
+  const{u}=await pickBoth();if(!u)return {ok:false,error:'no_update'}
   if(!opts?.skipConfirm&&!await confirmUpdate(u.version))return {ok:false,error:'cancelled'}
   // 1) "Κατεβάζω την ενημέρωση" with real progress: copy the update artifact (patch or installer) into the workspace update folder.
   const dir=updateDir();await mkdir(dir,{recursive:true})

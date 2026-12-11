@@ -123,7 +123,7 @@ function dropFront(r: Replay, j: number, c: number) {
 // bundled one, the inbox ConPTY is used for the rest of the run.
 let bundledConpty = windows
 function spawnShell(cwd: string, env: Record<string, string>, cols: number, rows: number) {
-  const file = windows ? 'powershell.exe' : process.env.SHELL || 'bash'
+  const file = windows ? 'powershell.exe' : process.env.SHELL || '/bin/bash'
   const args = windows ? ['-NoLogo'] : []
   const options = { name: 'xterm-256color', cols, rows, cwd, env }
   if (bundledConpty) {

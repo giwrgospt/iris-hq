@@ -171,8 +171,9 @@ export async function syncFromGitHub(
   current: string,
   resourcesPath?: string,
   electronVersion?: string,
-  fetchImpl: typeof fetch = fetch
-): Promise<{ version: string } | null> {
+  fetchImpl: typeof fetch = fetch,
+  platform: NodeJS.Platform = process.platform
+): Promise<{ version: string; url?: string } | null> {
   const repoSlug = repo.trim()
   if (!repoSlug) return null
   const headers = {
@@ -190,6 +191,8 @@ export async function syncFromGitHub(
     const latest: GitHubRelease = await latestRes.json()
     const version = latest.tag_name.replace(/^v/, '')
     if (compareVersions(version, current) <= 0) return null
+    // macOS/Linux: no patch/installer download; just report the release page.
+    if (platform !== 'win32') return { version, url: `https://github.com/${repoSlug}/releases/tag/${encodeURIComponent(latest.tag_name)}` }
     
     // Download SHA256SUMS.txt
     const sumsAsset = findAsset(latest, 'SHA256SUMS.txt')

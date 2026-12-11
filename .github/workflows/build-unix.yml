@@ -1,0 +1,48 @@
+name: Build macOS/Linux (experimental)
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and upload to (e.g. v0.2.70)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-13, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      # electron.vite.config.ts injects __UPDATE_REPO__ (from origin) only on a branch named master.
+      - name: Name the checkout master (sets __UPDATE_REPO__)
+        run: git checkout -B master
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: node scripts/card.mjs && node scripts/build-assets.mjs
+      - run: npm run build:app
+        working-directory: app
+      - name: Upload to release
+        shell: bash
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" release/*.dmg release/*.AppImage --clobber

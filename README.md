@@ -6,7 +6,7 @@ A pixel-art office for AI coding agents, made in Greece. Watch agents navigate a
 
 ## What it is
 
-Iris HQ is a **Windows desktop application** that runs alongside the Pi coding agent. Instead of a terminal log, you see:
+Iris HQ runs on **Windows, macOS (experimental), and Linux (experimental)** alongside the Pi coding agent. Instead of a terminal log, you see:
 
 - **The Office**: Pixel-art tech rooms with animated team members
 - **Live agent motion**: Characters move as agents work on tasks
@@ -26,24 +26,30 @@ On first run, Iris HQ suggests your Windows display language (Greek or English).
 - Project context auto-loaded from your workspace
 - Crash recovery with auto-reload
 - Daily config and registry backups
-- Greek voice input/output (experimental, in progress)
+- Brief board with per-agent run counts, tokens, and cost as reported by Pi (appears after the next Pi session via Launch pi; free models show "—"; only numbers stored in project usage.json, never message content)
+- Greek voice input/output (Windows only, experimental)
+- Cross-platform support (macOS and Linux experimental)
 
 ## Try it
 
 **Requirements:**
-- Windows 10 or 11
+- **Windows 10/11**, **macOS** (experimental), or **Linux** (experimental)
 - Node.js 20+ (download from [nodejs.org](https://nodejs.org))
 - **[Pi coding agent](https://pi.dev)** (required): `npm install -g @earendil-works/pi-coding-agent`
   - If you use Claude Code or Hermes, Pi can run with Claude. See https://pi.dev for setup.
 - A model provider key (OpenAI, Anthropic, NVIDIA, etc.; configure per [pi.dev](https://pi.dev))
 
-**Steps:**
+**Install:**
 
-1. Create workspace folder: `%USERPROFILE%\ai-workspace` (or set `IRIS_HQ_WORKSPACE` to another folder)
-2. Download `Iris.HQ-<version>-x64.exe` from [GitHub Releases](../../releases)
-3. Run the installer; it creates a desktop shortcut
-4. Click the shortcut to start the app
-5. Click **Launch pi** in the terminal to begin; register projects in **Settings**
+- **Windows:** Download `Iris.HQ-<version>-x64.exe` and run the installer
+- **macOS:** Download the `.dmg` from [GitHub Releases](../../releases). The app is unsigned: right-click → Open, or run `xattr -dr com.apple.quarantine "/Applications/Iris HQ.app"`
+- **Linux:** Download the `.AppImage` from [GitHub Releases](../../releases), run `chmod +x` on it, then execute it
+
+**Setup:**
+
+1. Create workspace folder: `%USERPROFILE%\ai-workspace` (Windows) or `~/ai-workspace` (macOS/Linux), or set `IRIS_HQ_WORKSPACE`
+2. Start the app
+3. Click **Launch pi** to begin; register projects in **Settings**
 
 ## Found a bug? Have an idea?
 
@@ -74,10 +80,10 @@ Keys are created randomly on your PC the first time and stored only there (never
 
 ## Limitations
 
-- **Windows only** (macOS and Linux not supported)
-- **Voice is experimental** and not yet included in the public version (source in `voice/`)
+- **macOS and Linux support is experimental**: Builds are unsigned and not tested by the maintainer on real hardware. Updates are manual (open GitHub Releases to update).
+- **Voice remains Windows-only** (experimental, not yet included in the public version; source in `voice/`)
 - **Sessions from HQ terminal**: Agents appear only in sessions started via the HQ terminal's **Launch pi** button
-- Installer is unsigned; SmartScreen may warn on first run
+- Windows installer is unsigned; SmartScreen may warn on first run
 
 ## License
 

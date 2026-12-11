@@ -3,7 +3,7 @@ import { basename, dirname, join, relative } from 'node:path'
 import chokidar from 'chokidar'
 import { readJson, lockedUpdateJson, localDay } from './lib'
 import { LIVE_PROJECT } from '../../contracts'
-import type { AgentState, Approval, Board, Changed, LogCursor, LogEvent, LogQuery, Mission, Plan, Project, Task } from '../../contracts'
+import type { AgentState, Approval, Board, Changed, LogCursor, LogEvent, LogQuery, Mission, ProjectUsage, Plan, Project, Task } from '../../contracts'
 
 export const isSlug=(v:unknown):v is string=>typeof v==='string'&&/^[a-z0-9][a-z0-9-]{0,59}$/.test(v)
 const dateFile=/^\d{4}-\d{2}-\d{2}\.ndjson$/
@@ -15,13 +15,13 @@ export function createState(dir:string, onChange:(e:Changed)=>void){
  const config=()=>readJson(path('config.json'),{activeProject:null as string|null})
  const get=async()=>{const [cfg,projects]=await Promise.all([config(),registry()]);return {activeProject:projects.some(p=>p.slug===cfg.activeProject)?cfg.activeProject:null,projects}}
  const getProject=async(slug:string):Promise<Board|null>=>{const project=(await registry()).find(p=>p.slug===slug)??(slug===LIVE_PROJECT?{slug,name:'Live session',path:''}:undefined);if(!project)return null
-  const file=(s:string)=>projectFile(slug,s);const [agents,tasks,plan,approvals,mission]=await Promise.all([
-    readJson(file('agents'),{agents:{} as Record<string,AgentState>}),readJson<unknown>(file('tasks'),[]),readJson<Plan|null>(file('plan'),null),readJson<unknown>(file('approvals'),[]),readJson<Mission|null>(file('mission'),null)])
+  const file=(s:string)=>projectFile(slug,s);const [agents,tasks,plan,approvals,mission,usage]=await Promise.all([
+    readJson(file('agents'),{agents:{} as Record<string,AgentState>}),readJson<unknown>(file('tasks'),[]),readJson<Plan|null>(file('plan'),null),readJson<unknown>(file('approvals'),[]),readJson<Mission|null>(file('mission'),null),readJson<unknown>(file('usage'),null)])
   // Normalize plan data without changing files on disk
   const normalizedPlan=normalizePlan(plan)
   // Normalize approvals: drop entries without string id/title
   const normalizedApprovals=array<Approval>(approvals,'approvals').filter(a=>typeof a.id==='string'&&typeof a.title==='string')
-  return {project,agents,tasks:array<Task>(tasks,'tasks'),plan:normalizedPlan,approvals:normalizedApprovals,mission}
+  return {project,agents,tasks:array<Task>(tasks,'tasks'),plan:normalizedPlan,approvals:normalizedApprovals,mission,usage:validUsage(usage)}
  }
  const query=async(filter:LogQuery)=>{
   const dir=path('events'),limit=filter.limit??75,files=(await readdir(dir).catch(()=>[])).filter(f=>dateFile.test(f)).sort().reverse()
@@ -40,6 +40,7 @@ export function createState(dir:string, onChange:(e:Changed)=>void){
  watcher.on('all',(event,file)=>{if(!['add','change','unlink'].includes(event))return;const rel=relative(dir,file).split(/[\\/]/);const kind=rel[0]==='events'?'events':basename(file).replace(/\.json$/,'');onChange({kind,project:rel[0]==='projects'&&isSlug(rel[1])?rel[1]:null,file:rel.join('/')})});watcher.on('error',()=>{})
  return {dir,path,projectFile,registry,get,getProject,query,getRecentEvents,getTelemetryStatus,setActiveProject,close:()=>watcher.close()}
 }
+function validUsage(u:unknown):ProjectUsage|null{const o=u as Record<string,unknown>|null;return o&&typeof o==='object'&&typeof o.since==='string'&&typeof o.updatedAt==='string'&&o.agents&&typeof o.agents==='object'&&!Array.isArray(o.agents)?o as unknown as ProjectUsage:null}
 function normalizePlan(plan:unknown):Plan|null{
  if(!plan||typeof plan!=='object'||Array.isArray(plan))return null
  const p=plan as Record<string,unknown>

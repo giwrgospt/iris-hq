@@ -21,6 +21,9 @@ export function pickMember(type,team,busy,runId='',description=''){
  const order=[...['rook','grim','lumi','quill','bug','pip'].filter(n=>crew.includes(n)),...crew];const free=order.find(n=>!busy.has(n));if(free)return free;if(hint)return hint;
  let h=0;for(const c of String(runId||t))h=(h*31+c.charCodeAt(0))>>>0;return crew[h%crew.length]??names[0];
 }
+const UKEYS=['input','output','cacheRead','cacheWrite','totalTokens','cost'];
+// Only finite, non-negative, sane numbers survive; anything else is dropped.
+export function cleanUsage(u){if(!u||typeof u!=='object')return null;const o={};for(const k of UKEYS){const v=u[k];if(typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=(k==='cost'?1e6:1e12))o[k]=v}return Object.keys(o).length?o:null}
 const types=new Set(['session_start','session_end','prompt','idle','spawn','done','file_touch','command','stage','note']);
 function directives(text){
  const result=[];let fence=null;for(let line of String(text??'').split(/\r?\n/)){
@@ -44,7 +47,8 @@ export async function receive(kind,input,{overrideDir,cardOverride}={}){
  const project=[longest,sessionId&&Object.hasOwn(pinned,sessionId)?pinned[sessionId]:null,pinMatch,['spawn','done','prompt','idle','stage'].includes(kind)?cfg.activeProject:null].find(s=>reg.some(x=>x.slug===s))??(['spawn','done','prompt','idle','stage','session_start'].includes(kind)?LIVE:null);
  const subagentType=kind==='spawn'||kind==='done'?short(p.agent,80):'';let agent=kind==='spawn'||kind==='done'?null:card.team[0].name;
  const phantom=kind==='done'&&!short(p.agent);
- const payload={sessionId,...(Number.isSafeInteger(p.pid)&&p.pid>0?{pid:p.pid}:{}),...(short(p.runId)?{runId:short(p.runId,128)}:{}),...(phantom?{phantom:true}:{}),...(subagentType?{subagentType}:{}),...(p.description?{description:short(p.description)}:{}),...(p.filePath?{filePath:short(p.filePath,500)}:{}),...(p.command?{command:short(p.command,600)}:{}),...(p.finalMessage?{finalMessage:short(p.finalMessage,2000)}:{}),...(p.status?{status:short(p.status,80)}:{}),...(kind==='idle'&&p.lastAssistantText?{reply:(t=>t.length>4000?t.slice(0,4000)+"…":t)(short(p.lastAssistantText,1e9))}:{})}; // reply: lets Iris read Pi's answer aloud
+ const usage=kind==='done'||kind==='idle'?cleanUsage(p.usage):null;
+ const payload={sessionId,...(usage?{usage}:{}),...(Number.isSafeInteger(p.pid)&&p.pid>0?{pid:p.pid}:{}),...(short(p.runId)?{runId:short(p.runId,128)}:{}),...(phantom?{phantom:true}:{}),...(subagentType?{subagentType}:{}),...(p.description?{description:short(p.description)}:{}),...(p.filePath?{filePath:short(p.filePath,500)}:{}),...(p.command?{command:short(p.command,600)}:{}),...(p.finalMessage?{finalMessage:short(p.finalMessage,2000)}:{}),...(p.status?{status:short(p.status,80)}:{}),...(kind==='idle'&&p.lastAssistantText?{reply:(t=>t.length>4000?t.slice(0,4000)+"…":t)(short(p.lastAssistantText,1e9))}:{})}; // reply: lets Iris read Pi's answer aloud
  const event={ts,agent,type:kind,project,payload};const notes=[];
  if(project){
   const base=join(dir,'projects',project),agents=join(base,'agents.json'),queueFile=join(dir,'spawn-queue.json'),approvals=join(base,'approvals.json');
@@ -66,6 +70,10 @@ export async function receive(kind,input,{overrideDir,cardOverride}={}){
     // Board: a member's spawn starts their first planned task (tagged with runId); the matching done completes it. Never creates tasks.json.
     try{if(teams.has(agent))await lockedUpdateJson(join(base,'tasks.json'),old=>{if(!Array.isArray(old))return;const own=t=>t.owner===agent&&t.status==='in-progress',i=kind==='spawn'?old.findIndex(t=>t.owner===agent&&t.status==='planned'):(r=>r>=0?r:old.findIndex(own))(runId?old.findIndex(t=>own(t)&&t.runId===runId):-1);if(i<0)return;return old.map((t,j)=>j!==i?t:kind==='spawn'?{...t,status:'in-progress',since:ts,...(runId?{runId}:{})}:{...t,status:'done',since:ts})},[])}catch{}
    }
+   if(usage){const runId=short(p.runId,128),seenFile=join(base,'usage-seen.json');let dup=false;
+    if(kind==='done'&&runId)await lockedUpdateJson(seenFile,old=>{const l=Array.isArray(old)?old:[];if(l.includes(runId)){dup=true;return}return [...l,runId].slice(-500)},[]);
+    if(!dup)await lockedUpdateJson(join(base,'usage.json'),old=>{const cur=old&&typeof old==='object'&&old.agents&&typeof old.agents==='object'?old:{since:ts,agents:{}};const t={input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:0,runs:0,...cur.agents[agent]};for(const k of UKEYS)t[k]=(Number(t[k])||0)+(usage[k]??0);t.runs=(Number(t.runs)||0)+1;
+     return {since:typeof cur.since==='string'?cur.since:ts,updatedAt:ts,agents:{...cur.agents,[agent]:t}}},{since:ts,updatedAt:ts,agents:{}})}
    if(kind==='idle'||kind==='session_start'){
     const parsed=kind==='idle'?directives(p.lastAssistantText):[];let items=await readJson(approvals,[]);if(!Array.isArray(items))items=items.approvals??[];const plan=await readJson(join(base,'plan.json'),null);
     const requested=parsed.filter(x=>x.title);if(requested.length)items=await lockedUpdateJson(approvals,old=>{const a=Array.isArray(old)?old:old.approvals??[];const next=[...a];for(const d of requested){const id='A-'+createHash('md5').update(d.title+day).digest('hex').slice(0,8);if(plan?.status==='awaiting-approval'&&plan.title?.trim().toLowerCase()===d.title.trim().toLowerCase())continue;if(!next.some(x=>x.id===id))next.push({id,...d,ts,status:'pending'})}return next.length!==a.length?next:undefined},[]);

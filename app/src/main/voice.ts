@@ -42,6 +42,7 @@ export function createVoiceManager(irisVoicePath: string, sendEvent: (event: Voi
   function start() {
     if (child) return
     stopping = false
+    if (process.platform !== 'win32') { emit({ type: 'error', payload: { message: en() ? 'Voice is only supported on Windows for now. HQ works normally without voice.' : 'Η φωνή υποστηρίζεται προς το παρόν μόνο στα Windows. Το HQ δουλεύει κανονικά χωρίς φωνή.' } }); return }
     const pythonExe = resolve(irisVoicePath, 'venv/Scripts/python.exe')
     const bridgeScript = resolve(irisVoicePath, 'iris_ipc_bridge.py')
     for (const [what, path] of [['Python', pythonExe], ['Bridge script', bridgeScript]] as const)

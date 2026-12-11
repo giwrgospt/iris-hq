@@ -36,7 +36,10 @@ export type Decision = 'approve'|'changes'|'reject'|'discuss'
 export type Plan = {status:'awaiting-approval'|'approved'|'changes-requested'|'rejected';title:string;scope:string;risks:string[];tasks:Pick<Task,'id'|'title'|'owner'|'files'>[];decidedAt?:string;note?:string}
 export type Approval = {id:string;title:string;risk:'low'|'med'|'high';reason:string;status:'pending'|'approved'|'rejected'|'discussed';ts:string;decidedAt?:string;note?:string}
 export type Mission = {title?:string;summary?:string;scope?:string;objectives?:string[]}
-export type Board = {project:Project;agents:{agents:Record<string,AgentState>};tasks:Task[];plan:Plan|null;approvals:Approval[];mission:Mission|null}
+// cost = USD as reported by Pi (usage.cost.total); runs = completed runs counted.
+export type UsageTotals = {input:number;output:number;cacheRead:number;cacheWrite:number;totalTokens:number;cost:number;runs:number}
+export type ProjectUsage = {since:string;updatedAt:string;agents:Record<string,UsageTotals>}
+export type Board = {project:Project;agents:{agents:Record<string,AgentState>};tasks:Task[];plan:Plan|null;approvals:Approval[];mission:Mission|null;usage?:ProjectUsage|null}
 export type LogEvent = {ts:string;agent:string|null;type:string;project:string|null;payload:Record<string,unknown>}
 export type Changed = {kind:string;project:string|null;file:string}
 export type LogCursor = {ts:string;file:string;line:number}

@@ -12,9 +12,10 @@ export function resolveVoiceDir(location: string, hqRoot: string, exists: (path:
   return exists(join(inHq, 'iris_ipc_bridge.py')) ? inHq : join(location, 'iris-voice')
 }
 
+const venvPython = (dir: string, win = process.platform === 'win32') => win ? join(dir, 'Scripts', 'python.exe') : join(dir, 'bin', 'python3')
 export function setupItems(location: string, piOnPath: boolean, exists: (path: string) => boolean = existsSync, hqRoot = join(location, 'iris-hq'), lang: Lang = 'el'): SetupItem[] {
   const voice = resolveVoiceDir(location, hqRoot, exists), lab = join(voice, 'iris-asr-lab')
-  const hasVenv = exists(join(lab, '.venv', 'Scripts', 'python.exe'))
+  const hasVenv = exists(venvPython(join(lab, '.venv')))
   const hasFp32Model = exists(join(lab, 'models', 'parakeet-greek-fp32', 'encoder-model.onnx.data'))
   const hasFtModel = exists(join(lab, 'models', 'parakeet-greek-ft', 'encoder-model.onnx.data'))
   return [
@@ -22,7 +23,7 @@ export function setupItems(location: string, piOnPath: boolean, exists: (path: s
       fix: t(lang, 'setupWorkspaceFix', { location }) },
     { id: 'pi', required: true, ok: piOnPath, label: t(lang, 'setupPi'),
       fix: t(lang, 'setupPiFix') },
-    { id: 'voice', required: false, ok: exists(join(voice, 'venv', 'Scripts', 'python.exe')) && exists(join(voice, 'iris_ipc_bridge.py')),
+    { id: 'voice', required: false, ok: exists(venvPython(join(voice, 'venv'))) && exists(join(voice, 'iris_ipc_bridge.py')),
       label: t(lang, 'setupVoice'), fix: t(lang, 'setupVoiceFix', { voice }) },
     { id: 'voice-model', required: false, ok: hasVenv && (hasFp32Model || hasFtModel),
       label: t(lang, 'setupModel'), fix: t(lang, 'setupModelFix', { fp32: join(lab, 'models', 'parakeet-greek-fp32'), ft: join(lab, 'models', 'parakeet-greek-ft'), venv: join(lab, '.venv') }) },
