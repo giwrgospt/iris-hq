@@ -8,7 +8,7 @@ type Dict=Record<string,string>
 const el:Dict={
  // shell
  'tab.Office':'Γραφείο','tab.Projects':'Έργα','tab.Tasks':'Εργασίες','tab.Decisions':'Αποφάσεις','tab.Brief':'Σύνοψη','tab.Timeline':'Χρονολόγιο','tab.Voice':'Φωνή','tab.Settings':'Ρυθμίσεις',
- 'app.workspace':'ΧΩΡΟΣ ΕΡΓΑΣΙΑΣ','app.missionControl':'ΚΕΝΤΡΟ ΕΛΕΓΧΟΥ','app.minimize':'Ελαχιστοποίηση','voice.on':'🎙 Ίρις: ON','voice.off':'🎙 Ίρις: OFF','voice.tipOn':'Η φωνή της Ίρις είναι ενεργή· πάτα για να την κλείσεις (όπως το κουμπί στο κινητό)','voice.tipOff':'Η φωνή της Ίρις είναι κλειστή· πάτα για να την ανοίξεις (όπως το κουμπί στο κινητό)','app.maximize':'Μεγιστοποίηση ή επαναφορά','app.close':'Κλείσιμο παραθύρου',
+ 'app.workspace':'ΧΩΡΟΣ ΕΡΓΑΣΙΑΣ','app.missionControl':'ΚΕΝΤΡΟ ΕΛΕΓΧΟΥ','app.minimize':'Ελαχιστοποίηση','voice.name':'Ίρις','voice.on':'ON','voice.off':'OFF','voice.tipOn':'Η φωνή της Ίρις είναι ενεργή· πάτα για να την κλείσεις (όπως το κουμπί στο κινητό)','voice.tipOff':'Η φωνή της Ίρις είναι κλειστή· πάτα για να την ανοίξεις (όπως το κουμπί στο κινητό)','app.maximize':'Μεγιστοποίηση ή επαναφορά','app.close':'Κλείσιμο παραθύρου',
  'app.expandRail':'Ανάπτυξη μπάρας','app.collapseRail':'Σύμπτυξη μπάρας','app.railHint':'μπάρας (Ctrl+B)','app.expand':'Ανάπτυξη','app.collapse':'Σύμπτυξη',
  'app.live':'Ζωντανή τηλεμετρία','app.standby':'Τοπική αναμονή','app.nowWorking':'Τώρα δουλεύει στο {name}','app.working':'Δουλεύει στο {name}','app.noProject':'Δεν έχει φορτωθεί έργο',
  'app.plan':'Σχέδιο','app.about':'Πληροφορίες εφαρμογής','app.connected':'Συνδεδεμένο','app.local':'Τοπικό','app.needsYou':'ΧΡΕΙΑΖΕΤΑΙ ΕΣΕΝΑ','app.taskAlerts':'{n} ειδοποίηση(εις) εργασιών',
@@ -74,7 +74,7 @@ const el:Dict={
 }
 const en:Dict={
  'tab.Office':'Office','tab.Projects':'Projects','tab.Tasks':'Tasks','tab.Decisions':'Decisions','tab.Brief':'Brief','tab.Timeline':'Timeline','tab.Voice':'Voice','tab.Settings':'Settings',
- 'app.workspace':'WORKSPACE','app.missionControl':'MISSION CONTROL','app.minimize':'Minimize','voice.on':'🎙 Iris: ON','voice.off':'🎙 Iris: OFF','voice.tipOn':'Iris voice is on; click to turn it off (same as the phone button)','voice.tipOff':'Iris voice is off; click to turn it on (same as the phone button)','app.maximize':'Maximize or restore','app.close':'Close window',
+ 'app.workspace':'WORKSPACE','app.missionControl':'MISSION CONTROL','app.minimize':'Minimize','voice.name':'Iris','voice.on':'ON','voice.off':'OFF','voice.tipOn':'Iris voice is on; click to turn it off (same as the phone button)','voice.tipOff':'Iris voice is off; click to turn it on (same as the phone button)','app.maximize':'Maximize or restore','app.close':'Close window',
  'app.expandRail':'Expand sidebar','app.collapseRail':'Collapse sidebar','app.railHint':'sidebar (Ctrl+B)','app.expand':'Expand','app.collapse':'Collapse',
  'app.live':'Telemetry live','app.standby':'Local standby','app.nowWorking':'Now working on {name}','app.working':'Working on {name}','app.noProject':'No project loaded',
  'app.plan':'Plan','app.about':'About this app','app.connected':'Connected','app.local':'Local','app.needsYou':'NEEDS YOU','app.taskAlerts':'{n} task alert(s)',

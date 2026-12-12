@@ -2,7 +2,7 @@ import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto'
 import {createServer,type IncomingMessage,type Server,type ServerResponse} from 'node:http'
 import {execFile} from 'node:child_process'
 import {dirname,join,resolve,sep,extname} from 'node:path'
-import {mkdir,readdir,readFile,rename,unlink,writeFile} from 'node:fs/promises'
+import {mkdir,readdir,stat,readFile,rename,unlink,writeFile} from 'node:fs/promises'
 import {redact} from '../../../hooks/state-lib.mjs'
 import {oneLine} from './actions'
 import {t as L} from './i18n'
@@ -60,6 +60,16 @@ export function createMobile(opts:MobileOpts){
    approvals:b.approvals.filter(a=>a.status==='pending').map(a=>({id:a.id,title:oneLine(a.title),risk:a.risk,reason:oneLine(a.reason??'')})),
    agents:Object.entries(b.agents?.agents??{}).map(([name,a])=>({name,state:a.state,...(a.task?{task:oneLine(a.task)}:{})}))}
  }
+ const askSafe=(id:string)=>id.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,100)
+ type AskQ={question:string;header:string;multiSelect:boolean;options:{label:string;description:string}[]}
+ async function openQuestion():Promise<{id:string;ts:number;questions:AskQ[]}|null>{
+  const dir=join(opts.stateDir,'ask');let best:{id:string;ts:number;questions:AskQ[]}|null=null
+  try{for(const f of await readdir(dir)){if(!/^[A-Za-z0-9_-]+\.json$/.test(f)||f.endsWith('.answer.json'))continue
+   try{const j=JSON.parse(await readFile(join(dir,f),'utf8')),m=(await stat(join(dir,f))).mtimeMs,ts=typeof j.ts==='number'?j.ts:m
+    if(typeof j.id!=='string'||!Array.isArray(j.questions)||now()-ts>7200000||(best&&best.ts>=ts))continue
+    best={id:j.id,ts,questions:j.questions.slice(0,8).map((q:any)=>({question:oneLine(redact(String(q?.question??''))).slice(0,500),header:oneLine(redact(String(q?.header??''))).slice(0,60),multiSelect:!!q?.multiSelect,options:(Array.isArray(q?.options)?q.options:[]).slice(0,20).map((o:any)=>({label:oneLine(redact(String(o?.label??''))).slice(0,200),description:oneLine(redact(String(o?.description??''))).slice(0,400)}))}))}}catch{/* skip bad file */}}}catch{/* no dir */}
+  return best
+ }
  async function replies(){
   const ev=await opts.state.getRecentEvents(200),out:{ts:string;text:string}[]=[]
   for(const e of ev){if(e.type==='idle'&&typeof e.payload?.reply==='string'&&e.payload.reply)out.push({ts:e.ts,text:redact(e.payload.reply).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,'').slice(0,4000)})}
@@ -67,7 +77,21 @@ export function createMobile(opts:MobileOpts){
  }
  async function api(req:IncomingMessage,res:ServerResponse,path:string){
   const method=req.method
-  if(method==='GET'&&path==='/api/board')return send(res,200,await board())
+  if(method==='GET'&&path==='/api/board'){const q=await openQuestion();return send(res,200,{...await board(),question:q?{id:q.id,questions:q.questions}:null})}
+  if(method==='POST'&&path==='/api/answer'){
+   const b=await body(req),bad=()=>send(res,400,{ok:false,error:'Invalid request'})
+   if(typeof b.id!=='string'||!b.id||b.id.length>200||!Array.isArray(b.answers)||b.answers.length>8)return bad()
+   const q=await openQuestion();if(!q||q.id!==b.id)return send(res,200,{ok:false,error:'No open question'})
+   const seen=new Set<number>(),answers:{questionIndex:number;optionIndexes:number[]}[]=[]
+   for(const a of b.answers as any[]){const qi=a?.questionIndex,oi=a?.optionIndexes
+    if(!Number.isInteger(qi)||qi<0||qi>=q.questions.length||seen.has(qi)||!Array.isArray(oi))return bad()
+    const qq=q.questions[qi];if(oi.length>20||!oi.every((i:unknown)=>Number.isInteger(i)&&(i as number)>=0&&(i as number)<qq.options.length)||new Set(oi).size!==oi.length)return bad()
+    if(qq.multiSelect?oi.length<1:oi.length!==1)return bad()
+    seen.add(qi);answers.push({questionIndex:qi,optionIndexes:oi})}
+   if(seen.size!==q.questions.length)return bad()
+   await writeJson(join(opts.stateDir,'ask',askSafe(q.id)+'.answer.json'),{answers,requestId:randomUUID()})
+   return send(res,200,{ok:true})
+  }
   if(method==='GET'&&path==='/api/replies')return send(res,200,await replies())
   if(method==='POST'&&path==='/api/decide'){
    const b=await body(req),kind=b.kind,decision=b.decision,note=b.note===undefined?'':b.note

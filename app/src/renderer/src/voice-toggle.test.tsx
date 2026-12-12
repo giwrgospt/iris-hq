@@ -43,6 +43,36 @@ describe('VoiceToggle SSR (initial enabled=true)', () => {
   })
 })
 
+describe('VoiceToggle switch redesign', () => {
+  const src = readFileSync(join(__dirname, 'index.tsx'), 'utf8')
+  it('SSR renders iris-switch class and voice.name', () => {
+    for (const lang of ['el', 'en'] as const) {
+      LANG = lang
+      const h = renderToString(<VoiceToggle />)
+      expect(h).toContain('class="iris-switch')
+      expect(h).toContain(t(lang, 'voice.name'))
+      expect(h).not.toMatch(/class="[^"]*\boff\b/)
+    }
+  })
+  it('css: .iris-switch no-drag, old .voice-toggle.off removed, VoicePanel .voice-toggle kept', () => {
+    expect(css).toContain('.iris-switch')
+    expect(css).toContain('-webkit-app-region:no-drag')
+    expect(css).not.toContain('.voice-toggle.off')
+    expect(css).toMatch(/\.voice-toggle\b/)
+  })
+  it('index.tsx places <VoiceToggle/> after brand, before grow, not next to minimize', () => {
+    const b = src.indexOf('className="brand"'), v = src.indexOf('<VoiceToggle/>'), g = src.indexOf('className="grow"')
+    expect(b).toBeGreaterThan(-1)
+    expect(v).toBeGreaterThan(b)
+    expect(g).toBeGreaterThan(v)
+    expect(src.slice(b, v)).not.toMatch(/minimi[sz]e/i)
+    expect(src.slice(v, g)).toBe('<VoiceToggle/><div ')
+  })
+  it('i18n has voice.name in el and en', () => {
+    for (const lang of ['el', 'en'] as const) expect(dictionaries[lang]['voice.name'], lang).toBeTruthy()
+  })
+})
+
 describe('Terminal collapsed SSR', () => {
   it('section collapsed, toggle aria-expanded=false, extras present', () => {
     LANG = 'el'

@@ -239,7 +239,111 @@ describe('mobile', () => {
       tasks: [{id: 't2', title: 'T2', owner: 'qa', status: 'doing'}],
       approvals: [{id: 'ap1', title: 'Pend', risk: 'high', reason: 'why'}],
       agents: [{name: 'dev', state: 'working', task: 'doing x'}],
+      question: null,
     })
+  })
+
+  const Q = (id: string, extra: any = {}) => ({id, ts: 1_000_000, questions: [
+    {question: 'Pick one', header: 'H', multiSelect: false, options: [{label: 'A', description: 'a'}, {label: 'B', description: 'b'}, {label: 'C', description: 'c'}]},
+    ...(extra.multi ? [{question: 'Pick many', header: 'M', multiSelect: true, options: [{label: 'X', description: ''}, {label: 'Y', description: ''}, {label: 'Z', description: ''}]}] : []),
+  ], ...extra.over})
+  const writeAsk = async (stateDir: string, name: string, v: unknown) => {
+    await mkdir(join(stateDir, 'ask'), {recursive: true})
+    await writeFile(join(stateDir, 'ask', name), typeof v === 'string' ? v : JSON.stringify(v))
+  }
+  const answerFile = (stateDir: string, id: string) => join(stateDir, 'ask', id + '.answer.json')
+  const answerFiles = async (stateDir: string) => (await readdir(join(stateDir, 'ask'))).filter(f => f.includes('.answer.'))
+
+  it('board returns open question; ignores answer/stale/bad files, picks newest, redacts', async () => {
+    const FAKE_KEY = 'sk-' + 'ant-' + 'abcdefghijklmnopqrstuvwxyz0123456789'
+    const h = await setup()
+    const p = await h.start()
+    await writeAsk(h.stateDir, 'old.json', Q('old', {over: {ts: 999_000}}))
+    await writeAsk(h.stateDir, 'stale.json', Q('stale', {over: {ts: 1_000_000 - 3 * 3600_000}}))
+    await writeAsk(h.stateDir, 'bad.json', '{nope')
+    await writeAsk(h.stateDir, 'q1.answer.json', Q('q1', {over: {ts: 1_000_500}}))
+    await writeAsk(h.stateDir, 'new.json', Q('new', {over: {ts: 1_000_100, questions: [{question: 'see ' + FAKE_KEY, header: 'h', multiSelect: false, options: [{label: 'A', description: ''}]}]}}))
+    const r = await req(p, {path: '/api/board', headers: auth(TOKEN)})
+    expect(r.json.question.id).toBe('new')
+    expect(r.json.question.questions).toHaveLength(1)
+    expect(r.text).not.toContain(FAKE_KEY)
+    await rm(join(h.stateDir, 'ask', 'new.json'))
+    expect((await req(p, {path: '/api/board', headers: auth(TOKEN)})).json.question.id).toBe('old')
+  })
+
+  it('board question null when only stale/answer/bad files exist', async () => {
+    const h = await setup()
+    const p = await h.start()
+    await writeAsk(h.stateDir, 'stale.json', Q('stale', {over: {ts: 1_000_000 - 3 * 3600_000}}))
+    await writeAsk(h.stateDir, 'x.answer.json', Q('x'))
+    await writeAsk(h.stateDir, 'bad.json', 'nope')
+    expect((await req(p, {path: '/api/board', headers: auth(TOKEN)})).json.question).toBeNull()
+  })
+
+  it('/api/answer single-select happy path writes answer file', async () => {
+    const h = await setup()
+    const p = await h.start()
+    await writeAsk(h.stateDir, 'q1.json', Q('q1'))
+    const r = await post(p, '/api/answer', {id: 'q1', answers: [{questionIndex: 0, optionIndexes: [2]}]})
+    expect(r.status).toBe(200)
+    expect(r.json).toEqual({ok: true})
+    const f = JSON.parse(await readFile(answerFile(h.stateDir, 'q1'), 'utf8'))
+    expect(f.answers).toEqual([{questionIndex: 0, optionIndexes: [2]}])
+    expect(typeof f.requestId).toBe('string')
+    expect(f.requestId.length).toBeGreaterThan(0)
+  })
+
+  it('/api/answer multiSelect with 2 options OK', async () => {
+    const h = await setup()
+    const p = await h.start()
+    await writeAsk(h.stateDir, 'q1.json', Q('q1', {multi: true}))
+    const r = await post(p, '/api/answer', {id: 'q1', answers: [{questionIndex: 0, optionIndexes: [1]}, {questionIndex: 1, optionIndexes: [0, 2]}]})
+    expect(r.json).toEqual({ok: true})
+    expect(JSON.parse(await readFile(answerFile(h.stateDir, 'q1'), 'utf8')).answers[1]).toEqual({questionIndex: 1, optionIndexes: [0, 2]})
+  })
+
+  it('/api/answer wrong/stale id → ok:false No open question, nothing written', async () => {
+    const h = await setup()
+    const p = await h.start()
+    await writeAsk(h.stateDir, 'q1.json', Q('q1'))
+    const r = await post(p, '/api/answer', {id: 'other', answers: [{questionIndex: 0, optionIndexes: [0]}]})
+    expect(r.json).toEqual({ok: false, error: 'No open question'})
+    expect(await answerFiles(h.stateDir)).toEqual([])
+  })
+
+  it('/api/answer with no open question at all → ok:false', async () => {
+    const h = await setup()
+    const p = await h.start()
+    const r = await post(p, '/api/answer', {id: 'q1', answers: []})
+    expect(r.json).toEqual({ok: false, error: 'No open question'})
+  })
+
+  it('/api/answer rejects invalid answers with 400 and writes nothing', async () => {
+    const h = await setup()
+    const p = await h.start()
+    await writeAsk(h.stateDir, 'q1.json', Q('q1', {multi: true}))
+    const ok1 = {questionIndex: 0, optionIndexes: [0]}
+    const cases: [string, any[]][] = [
+      ['out-of-range option', [{questionIndex: 0, optionIndexes: [3]}, {questionIndex: 1, optionIndexes: [0]}]],
+      ['negative option', [{questionIndex: 0, optionIndexes: [-1]}, {questionIndex: 1, optionIndexes: [0]}]],
+      ['two options on single-select', [{questionIndex: 0, optionIndexes: [0, 1]}, {questionIndex: 1, optionIndexes: [0]}]],
+      ['zero options on multiSelect', [ok1, {questionIndex: 1, optionIndexes: []}]],
+      ['missing question', [ok1]],
+      ['duplicate questionIndex', [ok1, ok1, {questionIndex: 1, optionIndexes: [0]}]],
+      ['bad questionIndex', [ok1, {questionIndex: 5, optionIndexes: [0]}]],
+    ]
+    for (const [name, answers] of cases) expect((await post(p, '/api/answer', {id: 'q1', answers})).status, name).toBe(400)
+    expect((await post(p, '/api/answer', {id: 'q1'})).status).toBe(400)
+    expect(await answerFiles(h.stateDir)).toEqual([])
+  })
+
+  it('/api/answer requires auth', async () => {
+    const h = await setup()
+    const p = await h.start()
+    await writeAsk(h.stateDir, 'q1.json', Q('q1'))
+    const r = await req(p, {method: 'POST', path: '/api/answer', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: 'q1', answers: [{questionIndex: 0, optionIndexes: [0]}]})})
+    expect(r.status).toBe(401)
+    expect(await answerFiles(h.stateDir)).toEqual([])
   })
 
   it('/api/replies newest first, ≤10, redacted, ≤4000', async () => {

@@ -9,7 +9,9 @@ type Board = {
   tasks: Task[]
   approvals: { id: string; title: string; risk?: string; reason?: string }[]
   agents: { name: string; state: string; task?: string }[]
+  question?: PiQuestion | null
 }
+type PiQuestion = { id: string; questions: { question: string; header: string; multiSelect: boolean; options: { label: string; description: string }[] }[] }
 type Reply = { ts: number | string; text: string }
 type Status = { lang?: 'el' | 'en'; pi: { attached: boolean; running: boolean }; voice: { enabled: boolean; running: boolean } }
 type Tab = 'board' | 'approvals' | 'iris'
@@ -19,7 +21,7 @@ const M = {
     failed: 'Αποτυχία: ', unknown: 'άγνωστο', status: 'Κατάσταση', piOn: 'Pi: τρέχει', piOff: 'Pi: κλειστό', opening: 'Ανοίγει…', openPi: 'Άνοιξε το Pi', noTerm: 'Δεν υπάρχει ανοιχτό τερματικό στο HQ', voiceOn: 'Φωνή: ON', voiceOff: 'Φωνή: OFF', voiceClosed: 'Η φωνή είναι κλειστή (εξοικονόμηση RAM)',
     noProject: 'Χωρίς project', plan: 'Πλάνο', state: 'Κατάσταση: ', tasks: 'Εργασίες', noTasks: 'Καμία εργασία.', agents: 'Πράκτορες', noAgents: 'Κανένας.',
     comment: 'Σχόλιο', approve: 'Έγκριση', approveAll: 'Έγκριση όλων', changes: 'Αλλαγές', reject: 'Απόρριψη', sent: 'Εστάλη: ', approvals: 'Εγκρίσεις', nothing: 'Τίποτα προς έγκριση.', planP: 'Πλάνο: ',
-    sendIris: 'Να σταλεί στον Iris;', sentOk: 'Στάλθηκε', shot: '📷 Screenshot', shotPick: 'Επιλογή screenshot', shotSend: 'Στείλε', shotCancel: 'Άκυρο', shotSending: 'Στέλνεται…', shotOk: 'Στάλθηκε στο Pi ✓', shotType: 'Μόνο PNG, JPEG ή WebP.', shotBig: 'Η εικόνα είναι μεγαλύτερη από 8 MB.', shotBad: 'Μη έγκυρη εικόνα.', shotRead: 'Αποτυχία ανάγνωσης αρχείου.', shotPrev: 'Προεπισκόπηση screenshot', piNotRunning: 'Το Pi δεν τρέχει', message: 'Μήνυμα', send: 'Αποστολή', lastReplies: 'Τελευταίες απαντήσεις', noReplies: 'Καμία απάντηση.',
+    question: 'Ερώτηση', sendIris: 'Να σταλεί στον Iris;', sentOk: 'Στάλθηκε', shot: '📷 Screenshot', shotPick: 'Επιλογή screenshot', shotSend: 'Στείλε', shotCancel: 'Άκυρο', shotSending: 'Στέλνεται…', shotOk: 'Στάλθηκε στο Pi ✓', shotType: 'Μόνο PNG, JPEG ή WebP.', shotBig: 'Η εικόνα είναι μεγαλύτερη από 8 MB.', shotBad: 'Μη έγκυρη εικόνα.', shotRead: 'Αποτυχία ανάγνωσης αρχείου.', shotPrev: 'Προεπισκόπηση screenshot', piNotRunning: 'Το Pi δεν τρέχει', message: 'Μήνυμα', send: 'Αποστολή', lastReplies: 'Τελευταίες απαντήσεις', noReplies: 'Καμία απάντηση.',
     badLink: 'Μη έγκυρος σύνδεσμος ή κλειδί.',
     keyRejected: 'Το κλειδί δεν δέχτηκε — πάρε νέο σύνδεσμο από το PC.',
     board: 'Πίνακας',
@@ -41,7 +43,7 @@ const M = {
     failed: 'Failed: ', unknown: 'unknown', status: 'Status', piOn: 'Pi: running', piOff: 'Pi: stopped', opening: 'Opening…', openPi: 'Open Pi', noTerm: 'No terminal is open in HQ', voiceOn: 'Voice: ON', voiceOff: 'Voice: OFF', voiceClosed: 'Voice is off (saves RAM)',
     noProject: 'No project', plan: 'Plan', state: 'Status: ', tasks: 'Tasks', noTasks: 'No tasks.', agents: 'Agents', noAgents: 'None.',
     comment: 'Comment', approve: 'Approve', approveAll: 'Approve all', changes: 'Changes', reject: 'Reject', sent: 'Sent: ', approvals: 'Approvals', nothing: 'Nothing to approve.', planP: 'Plan: ',
-    sendIris: 'Send to Iris?', sentOk: 'Sent', shot: '📷 Screenshot', shotPick: 'Choose screenshot', shotSend: 'Send', shotCancel: 'Cancel', shotSending: 'Sending…', shotOk: 'Sent to Pi ✓', shotType: 'PNG, JPEG or WebP only.', shotBig: 'The image is larger than 8 MB.', shotBad: 'Invalid image.', shotRead: 'Could not read the file.', shotPrev: 'Screenshot preview', piNotRunning: 'Pi is not running', message: 'Message', send: 'Send', lastReplies: 'Latest replies', noReplies: 'No replies.',
+    question: 'Question', sendIris: 'Send to Iris?', sentOk: 'Sent', shot: '📷 Screenshot', shotPick: 'Choose screenshot', shotSend: 'Send', shotCancel: 'Cancel', shotSending: 'Sending…', shotOk: 'Sent to Pi ✓', shotType: 'PNG, JPEG or WebP only.', shotBig: 'The image is larger than 8 MB.', shotBad: 'Invalid image.', shotRead: 'Could not read the file.', shotPrev: 'Screenshot preview', piNotRunning: 'Pi is not running', message: 'Message', send: 'Send', lastReplies: 'Latest replies', noReplies: 'No replies.',
     badLink: 'Invalid link or key.', keyRejected: 'The key was not accepted — get a new link from the PC.', board: 'Board', pairH: 'Pairing', pairHelp: 'Paste the pairing link or key (PC: Settings → Phone → Copy).', pairAria: 'Pairing link or key', connect: 'Connect', retry: 'Try again', loading: 'Loading…', sections: 'Sections', pending: ' pending', locale: 'en-GB', newVer: 'New version {v} available', update: 'Update', updConfirm: 'Pi and voice will close. Continue?', updating: 'Updating… the page will reconnect by itself', updTimeout: 'The update is taking long; try reloading the page.' },
 } as const
 let cur: Lang = 'el'
@@ -135,6 +137,47 @@ function BoardView({ b }: { b: Board }) {
     {b.agents.length === 0 && <p><small>{T('noAgents')}</small></p>}
     {b.agents.map(a => <div className="card" key={a.name}><strong>{a.name}</strong> — {a.state}{a.task && <><br /><small>{a.task}</small></>}</div>)}
   </>
+}
+
+function Question({ q }: { q: PiQuestion }) {
+  const [sel, setSel] = useState<number[][]>([])
+  const [busy, setBusy] = useState(false)
+  const [res, setRes] = useState('')
+  const [done, setDone] = useState(false)
+  useEffect(() => { setSel([]); setBusy(false); setRes(''); setDone(false) }, [q.id])
+  const instant = q.questions.length === 1 && !q.questions[0].multiSelect
+  const submit = async (picked: number[][]) => {
+    setBusy(true); setRes('')
+    try {
+      const r = await call<{ ok: boolean; error?: string }>('/api/answer', { id: q.id, answers: picked.map((optionIndexes, questionIndex) => ({ questionIndex, optionIndexes })) })
+      if (r.ok) setDone(true); else setRes(T('failed') + (r.error ?? T('unknown')))
+    } catch (e) { setRes((e as Error).message) } finally { setBusy(false) }
+  }
+  const tap = (qi: number, oi: number) => {
+    if (instant) { void submit([[oi]]); return }
+    const multi = q.questions[qi].multiSelect
+    const next = q.questions.map((_, i) => sel[i] ?? [])
+    const cur = next[qi]
+    next[qi] = multi ? (cur.includes(oi) ? cur.filter(x => x !== oi) : [...cur, oi]) : [oi]
+    setSel(next)
+  }
+  const ready = q.questions.every((_, i) => (sel[i] ?? []).length > 0)
+  return <section className="card" aria-label={T('question')}>
+    <h1>{T('question')}</h1>
+    {q.questions.map((it, qi) => <div key={qi} style={{ marginBottom: 10 }}>
+      {it.header && <small style={{ opacity: 0.8 }}>{it.header}</small>}
+      <div><strong>{it.question}</strong></div>
+      {it.options.map((o, oi) => {
+        const on = (sel[qi] ?? []).includes(oi)
+        return <button key={oi} type="button" aria-pressed={instant ? undefined : on} className={on ? undefined : 'alt'} disabled={busy || done}
+          style={{ display: 'block', width: '100%', minHeight: 48, marginTop: 6, textAlign: 'left' }} onClick={() => tap(qi, oi)}>
+          <strong>{o.label}</strong>{o.description && <><br /><small>{o.description}</small></>}
+        </button>
+      })}
+    </div>)}
+    {!instant && <button type="button" style={{ minHeight: 48 }} disabled={busy || done || !ready} onClick={() => void submit(q.questions.map((_, i) => sel[i] ?? []))}>{T('send')}</button>}
+    <p role="status" aria-live="polite" className="ok">{done ? T('sentOk') : res}</p>
+  </section>
 }
 
 function Decide({ kind, id, title, extra }: { kind: 'plan' | 'approval'; id?: string; title: string; extra?: string }) {
@@ -388,6 +431,7 @@ function App() {
       {err && <div className="err" role="alert">{err}</div>}
       <Updater mode={mode} />
       {status && <StatusBar s={status} refresh={load} />}
+      {board?.question && <Question q={board.question} />}
       {tab === 'board' && board && <BoardView b={board} />}
       {tab === 'approvals' && board && <Approvals b={board} />}
       {tab === 'iris' && <Iris replies={replies} />}

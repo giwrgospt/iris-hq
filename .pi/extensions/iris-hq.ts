@@ -1,6 +1,6 @@
 import type {ExtensionAPI,ExtensionContext} from '@earendil-works/pi-coding-agent'
 import {spawn} from 'node:child_process'
-import {existsSync} from 'node:fs'
+import {existsSync,mkdirSync,readFileSync,renameSync,unlinkSync,writeFileSync,readdirSync,statSync} from 'node:fs'
 import {dirname,join} from 'node:path'
 import {homedir} from 'node:os'
 import {fileURLToPath} from 'node:url'
@@ -26,6 +26,24 @@ export default function(pi:ExtensionAPI){
   if(flush)return new Promise<void>(resolve=>{const timer=setTimeout(resolve,1800);const done=()=>{clearTimeout(timer);resolve()};child.once('exit',done);child.once('error',done)});
   child.unref();
  }catch{/* The adapter must never disrupt the Pi session. */}}
+
+ // Phone answers for ask_user_question: <STATE>/ask/<id>.json (question) <-> <id>.answer.json (reply), via rpiv:ask-user:* events.
+ {const askDir=()=>join(process.env.SATORU_DIR??defaultState,'ask'),safe=(id:string)=>id.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,100)
+  const open=new Map<string,string>();let timer:ReturnType<typeof setInterval>|undefined
+  const rm=(f:string)=>{try{unlinkSync(f)}catch{}}
+  const close=(id:string)=>{try{const s=safe(id);open.delete(id);rm(join(askDir(),s+'.json'));rm(join(askDir(),s+'.answer.json'));if(!open.size&&timer){clearInterval(timer);timer=undefined}}catch{}}
+  const poll=()=>{try{for(const id of [...open.keys()]){const f=join(askDir(),safe(id)+'.answer.json');if(!existsSync(f))continue
+   let a:{answers?:unknown;requestId?:unknown}|undefined;try{a=JSON.parse(readFileSync(f,'utf8'))}catch{}rm(f)
+   if(a&&Array.isArray(a.answers))pi.events.emit('rpiv:ask-user:answer',{toolCallId:id,answers:a.answers,...(typeof a.requestId==='string'?{requestId:a.requestId}:{})})}}catch{}}
+  const trim=(v:unknown,n:number)=>typeof v==='string'?v.trim().slice(0,n):''
+  pi.events.on('rpiv:ask-user:prompt',(v:unknown)=>{try{const p=v as {toolCallId?:unknown;questions?:unknown};if(typeof p?.toolCallId!=='string'||!p.toolCallId||!Array.isArray(p.questions))return
+   const questions=p.questions.slice(0,8).map((q:any)=>({question:trim(q?.question,500),header:trim(q?.header,60),multiSelect:!!q?.multiSelect,options:(Array.isArray(q?.options)?q.options:[]).slice(0,20).map((o:any)=>({label:trim(o?.label,200),description:trim(o?.description,400)}))}))
+   const dir=askDir();mkdirSync(dir,{recursive:true});const f=join(dir,safe(p.toolCallId)+'.json'),tmp=f+'.tmp-'+process.pid
+   writeFileSync(tmp,JSON.stringify({id:p.toolCallId,ts:Date.now(),questions}),{mode:0o600});renameSync(tmp,f)
+   open.set(p.toolCallId,f);if(!timer){timer=setInterval(poll,700);timer.unref?.()}}catch{}})
+  pi.events.on('rpiv:ask-user:blocked',(v:unknown)=>{try{const p=v as {active?:unknown;toolCallId?:unknown};if(p?.active===false&&typeof p.toolCallId==='string')close(p.toolCallId)}catch{}})
+  pi.events.on('rpiv:ask-user:answer-result',(v:unknown)=>{try{const p=v as {ok?:unknown;toolCallId?:unknown};if(p?.ok===true&&typeof p.toolCallId==='string')close(p.toolCallId)}catch{}})
+  pi.on('session_shutdown',()=>{try{for(const id of [...open.keys()])close(id)}catch{}})}
  pi.on('session_start',(_e,c)=>{seen.clear();lastAssistantText='';send('session_start',{},c)})
  pi.on('session_shutdown',async(_e,c)=>{await send('session_end',{},c,true);info=undefined})
  pi.on('before_agent_start',(_e,c)=>{lastAssistantText='';turnUsage=undefined;send('prompt',{},c)})

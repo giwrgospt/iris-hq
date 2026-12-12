@@ -9,7 +9,7 @@ export function VoiceToggle(){
   const [enabled,setEnabled]=useState(true),[busy,setBusy]=useState(false)
   useEffect(()=>{const v=window.api.voice;let live=true;v.getEnabled().then(s=>live&&setEnabled(s.enabled)).catch(()=>{});const off=v.onEnabled(s=>setEnabled(s.enabled));return()=>{live=false;off?.()}},[])
   const flip=async()=>{setBusy(true);try{setEnabled((await window.api.voice.setEnabled(!enabled)).enabled)}catch{}finally{setBusy(false)}}
-  return <button className={'voice-toggle'+(enabled?'':' off')} aria-pressed={enabled} disabled={busy} title={t(enabled?'voice.tipOn':'voice.tipOff')} onClick={()=>void flip()}>{t(enabled?'voice.on':'voice.off')}</button>
+  return <button className={'iris-switch'+(enabled?'':' off')} aria-pressed={enabled} disabled={busy} title={t(enabled?'voice.tipOn':'voice.tipOff')} onClick={()=>void flip()}><svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>{t('voice.name')}</span><i className="iris-track"><i className="iris-knob"/></i><b>{t(enabled?'voice.on':'voice.off')}</b></button>
 }
 import Terminal,{emptyTerminal} from './Terminal'
 import Office from './screens/Office'
@@ -60,7 +60,7 @@ function App(){const {t,prefs}=useLang();const {board,projects,active,events,liv
  useEffect(()=>{document.title=card.appName;const listener=(e:KeyboardEvent)=>{if(e.key==='Escape'){setDecision('');setAboutOpen(false)}if(e.ctrlKey&&e.key.toLowerCase()==='b'&&!document.activeElement?.closest('.xterm, input, textarea, [contenteditable="true"]')){e.preventDefault();setRailCollapsed(x=>!x)}};window.addEventListener('keydown',listener);return()=>window.removeEventListener('keydown',listener)},[]);
  useEffect(()=>{try{localStorage.setItem('hq-rail-collapsed',railCollapsed?'1':'0')}catch{}},[railCollapsed])
  return <div className="app" style={{'--accent':card.uiAccent} as React.CSSProperties} data-clock={clock}>
-  <header className="titlebar"><div className="brand"><span className="brand-symbol">◆</span><strong>{card.appName}</strong><small>{t('app.missionControl')}</small></div><div className="grow"/><VoiceToggle/><button aria-label={t('app.minimize')} onClick={()=>void window.api.window('minimize')}>─</button><button aria-label={t('app.maximize')} onClick={()=>void window.api.window('maximize')}>□</button><button className="quit" aria-label={t('app.close')} onClick={()=>void window.api.window('close')}>×</button></header>
+  <header className="titlebar"><div className="brand"><span className="brand-symbol">◆</span><strong>{card.appName}</strong><small>{t('app.missionControl')}</small></div><VoiceToggle/><div className="grow"/><button aria-label={t('app.minimize')} onClick={()=>void window.api.window('minimize')}>─</button><button aria-label={t('app.maximize')} onClick={()=>void window.api.window('maximize')}>□</button><button className="quit" aria-label={t('app.close')} onClick={()=>void window.api.window('close')}>×</button></header>
   <div className={'desktop '+(railCollapsed?'rail-collapsed':'')}>
   <aside className="rail">
   <div className="rail-header">
